@@ -214,6 +214,26 @@ class AppLogRedactTest {
     }
 
     @Test
+    fun `再漫画的登录 Cookie 与账号密码也要脱敏`() {
+        val text = """{"lginfo":"lginfo-secret","addinfo":"addinfo-secret","passwd":"pwd-secret","username":"user-secret","token":"jwt-secret"}"""
+        val redacted = AppLog.redact(text)
+
+        listOf("lginfo-secret", "addinfo-secret", "pwd-secret", "user-secret", "jwt-secret")
+            .forEach { assertFalse(it, redacted.contains(it)) }
+        assertTrue(redacted.contains("<脱敏>"))
+    }
+
+    @Test
+    fun `再漫画登录 query 里的 username 与 passwd 被替换`() {
+        val text = "https://i.zaimanhua.com/lpi/v1/login/passwd?username=user-secret&passwd=pwd-secret"
+        val redacted = AppLog.redact(text)
+
+        listOf("user-secret", "pwd-secret").forEach { assertFalse(it, redacted.contains(it)) }
+        assertTrue(redacted.contains("username="))
+        assertTrue(redacted.contains("<脱敏>"))
+    }
+
+    @Test
     fun `短响应体原样保留但仍脱敏`() {
         val summary = AppLog.summarizeBody("""{"pkey":"secret","status":"ok"}""")
         assertFalse(summary.contains("secret"))

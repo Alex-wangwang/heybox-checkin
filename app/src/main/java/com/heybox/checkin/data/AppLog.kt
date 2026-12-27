@@ -250,6 +250,8 @@ object AppLog {
         "service_ticket", "kps", "sign", "vcode", "uid", "nickname",
         // vivo 社区：登录态 Cookie、设备 Cookie 与登录回跳带的 openid
         "refresh_token", "sessionid", "cookieid", "openid", "bbs-csrf-token",
+        // 再漫画：网页登录 Cookie（内含 Bearer token）与账号密码
+        "lginfo", "addinfo", "passwd", "username",
     )
 
     private val SECRET_JSON_KEYS = listOf(
@@ -277,6 +279,8 @@ object AppLog {
         "encryuuid", "uuid", "lt", "paramid", "reqid", "redirecturl", "loginname",
         // vivo 社区：会话 Cookie、CSRF 令牌与用户 openId
         "sessionid", "cookieid", "openid", "bbs-csrf-token",
+        // 再漫画：网页登录 Cookie 与账号密码
+        "lginfo", "addinfo", "passwd", "username",
     )
 
     /** 这些键在接口里可能是纯数字，字符串正则盖不住。 */

@@ -113,6 +113,7 @@ internal fun PlatformPickerScreen(
                             Platform.SMZDM -> "网页登录 · 每日签到"
                             Platform.QUARK -> "扫码登录 · 每日签到领空间"
                             Platform.VIVO -> "网页登录 · 每日签到"
+                            Platform.ZAIMANHUA -> "网页登录 · 每日签到"
                         },
                         style = NumberTiny,
                         color = Ink.muted,

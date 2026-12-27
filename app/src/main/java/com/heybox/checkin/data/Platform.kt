@@ -24,6 +24,7 @@ enum class Platform(val id: String, val label: String) {
     SMZDM("smzdm", "什么值得买"),
     QUARK("quark", "夸克网盘"),
     VIVO("vivo", "vivo社区"),
+    ZAIMANHUA("zaimanhua", "再漫画"),
     ;
 
     companion object {

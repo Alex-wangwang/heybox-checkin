@@ -703,6 +703,25 @@ internal fun PlatformIcon(
                     }
                     drawPath(v, tint, style = stroke)
                 }
+                // 再漫画：一本摊开的书
+                Platform.ZAIMANHUA -> {
+                    val left = Path().apply {
+                        moveTo(w * 0.08f, w * 0.22f)
+                        lineTo(w * 0.48f, w * 0.30f)
+                        lineTo(w * 0.48f, w * 0.86f)
+                        lineTo(w * 0.08f, w * 0.78f)
+                        close()
+                    }
+                    val right = Path().apply {
+                        moveTo(w * 0.92f, w * 0.22f)
+                        lineTo(w * 0.52f, w * 0.30f)
+                        lineTo(w * 0.52f, w * 0.86f)
+                        lineTo(w * 0.92f, w * 0.78f)
+                        close()
+                    }
+                    drawPath(left, tint, style = stroke)
+                    drawPath(right, tint, style = stroke)
+                }
             }
         }
     }
@@ -724,6 +743,7 @@ internal fun Platform.tint(): Color = when (this) {
     Platform.SMZDM -> Color(0xFFC96F5E)
     Platform.QUARK -> Color(0xFF7A83D6)
     Platform.VIVO -> Color(0xFF4C6FFF)
+    Platform.ZAIMANHUA -> Color(0xFFB07AA8)
 }
 
 /**

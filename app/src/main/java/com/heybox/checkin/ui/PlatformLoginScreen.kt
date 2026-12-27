@@ -974,7 +974,8 @@ private fun WebLoginPane(
             // 只能查接口拿；查不到就别把 Cookie 当账号 id 存进去
             if (resolved == null &&
                 (platform == Platform.NETEASE || platform == Platform.WEIBO ||
-                    platform == Platform.SMZDM || platform == Platform.VIVO)
+                    platform == Platform.SMZDM || platform == Platform.VIVO ||
+                    platform == Platform.ZAIMANHUA)
             ) {
                 verifying = false
                 finished = false
@@ -982,6 +983,7 @@ private fun WebLoginPane(
                     Platform.WEIBO -> "还没读到微博登录态，先在网页里完成登录"
                     Platform.SMZDM -> "还没读到什么值得买账号，确认已登录且网络正常后重试"
                     Platform.VIVO -> "还没读到 vivo社区 账号，确认已登录且网络正常后重试"
+                    Platform.ZAIMANHUA -> "还没读到再漫画登录态，确认已登录且网络正常后重试"
                     else -> "登录成功但读取账号失败，稍等再点「我已登录」"
                 }
                 return@launch
@@ -1041,9 +1043,12 @@ private fun WebLoginPane(
                     else -> null
                 },
                 // vivo 走电脑版布局：宽视口 + 概览模式，整页按宽度缩放到屏幕内
-                overviewMode = platform == Platform.VIVO,
-                // vivo 页面内容多，给用户留一个可以随手放大缩小的按钮
-                zoomControls = platform == Platform.VIVO,
+                // 再漫画的登录页也是固定 1200px 的桌面布局，同样按概览模式缩进屏幕
+                overviewMode = platform == Platform.VIVO || platform == Platform.ZAIMANHUA,
+                // 页面内容多，给用户留一个可以随手放大缩小的按钮
+                zoomControls = platform == Platform.VIVO || platform == Platform.ZAIMANHUA,
+                // 再漫画登录页是固定 1200px 桌面布局，按屏幕宽度给一个初始缩放
+                initialScale = if (platform == Platform.ZAIMANHUA) 34 else null,
                 modifier = Modifier.fillMaxSize(),
             )
             if (verifying) {
@@ -1121,6 +1126,7 @@ private fun WebLoginPane(
                         Platform.WEIBO -> "SUB"
                         Platform.SMZDM -> "sess"
                         Platform.VIVO -> "refresh_token"
+                        Platform.ZAIMANHUA -> "lginfo 或 addinfo"
                         else -> "SESSDATA 和 DedeUserID"
                     } + " 就行。" +
                     if (platform == Platform.NETEASE) "\nMUSIC_U 是 HttpOnly，要从请求头里复制。" else "",
@@ -1141,6 +1147,7 @@ private fun WebLoginPane(
                             Platform.WEIBO -> "SUB=...; SUBP=..."
                             Platform.SMZDM -> "sess=...; smzdm_id=..."
                             Platform.VIVO -> "refresh_token=...; BBS-CSRF-TOKEN=..."
+                            Platform.ZAIMANHUA -> "lginfo=...; addinfo=..."
                             else -> "SESSDATA=...; bili_jct=...; DedeUserID=..."
                         },
                         style = NumberTiny,
@@ -1185,6 +1192,8 @@ private fun WebLoginPane(
                         Platform.SMZDM -> cookies.containsKey("sess")
                         Platform.VIVO -> cookies.containsKey("refresh_token") ||
                             cookies.containsKey("BBS-CSRF-TOKEN")
+                        Platform.ZAIMANHUA -> cookies.containsKey("lginfo") ||
+                            cookies.containsKey("addinfo")
                         else -> cookies.containsKey("SESSDATA") && cookies.containsKey("DedeUserID")
                     }
                     if (!ok) {
@@ -1192,9 +1201,10 @@ private fun WebLoginPane(
                     } else if (platform == Platform.NETEASE ||
                         platform == Platform.WEIBO ||
                         platform == Platform.SMZDM ||
-                        platform == Platform.VIVO
+                        platform == Platform.VIVO ||
+                        platform == Platform.ZAIMANHUA
                     ) {
-                        // MUSIC_U / SUB / sess / vivo 的会话 Cookie 不能当账号 id：先查账号信息，再交给上层落库
+                        // MUSIC_U / SUB / sess / vivo / 再漫画的会话 Cookie 不能当账号 id：先查账号信息，再交给上层落库
                         scope.launch {
                             val resolved = auth.resolve(platform, cookies)
                             if (resolved == null) {
@@ -1263,6 +1273,8 @@ private fun LoginWebView(
     overviewMode: Boolean = false,
     /** 是否显示页面自带的放大/缩小按钮。 */
     zoomControls: Boolean = false,
+    /** 固定初始缩放比例（百分比）；桌面固定宽度页面用，null 表示交给 WebView。 */
+    initialScale: Int? = null,
 ) {
     val context = LocalContext.current
     var web by remember { mutableStateOf<WebView?>(null) }
@@ -1292,6 +1304,7 @@ private fun LoginWebView(
                     setSupportZoom(true)
                     builtInZoomControls = true
                     displayZoomControls = zoomControls
+                    initialScale?.let { setInitialScale(it) }
                     // H5 登录页只应加载 HTTPS 首方资源；不接受混合内容，也不让网页读本地文件
                     mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                     allowFileAccess = false

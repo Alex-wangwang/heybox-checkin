@@ -1,0 +1,10 @@
+{
+  "errno": 0,
+  "errmsg": "",
+  "data": {
+    "user": {
+      "uid": 10001,
+      "nickname": "测试用户"
+    }
+  }
+}

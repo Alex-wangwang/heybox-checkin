@@ -103,6 +103,8 @@ internal fun rewardTrend(platform: Platform, history: List<RunRecord>): RewardTr
     Platform.QUARK -> dailyTrend(history, 30, "每日签到空间 MB") { it.rewards["bonus"] }
     // vivo 社区：每天签到领到的积分
     Platform.VIVO -> dailyTrend(history, 30, "每日积分") { it.rewards["points"] }
+    // 再漫画：每天签到领到的积分
+    Platform.ZAIMANHUA -> dailyTrend(history, 30, "每日积分") { it.rewards["points"] }
 }
 
 /** 余额走势：一条线，末点是现在的余额。 */

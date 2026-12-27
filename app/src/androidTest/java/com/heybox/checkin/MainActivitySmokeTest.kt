@@ -166,6 +166,16 @@ class MainActivitySmokeTest {
     }
 
     @Test
+    fun 再漫画登录页有标题和粘贴入口() {
+        launch("preview_home" to true, "preview_platform" to "zaimanhua")
+
+        compose.onNodeWithText("登录再漫画").assertExists()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithText("粘贴 Cookie").fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    @Test
     fun 快捷方式能打开运行状态页() {
         launch("preview_home" to true, "shortcut" to "status")
 

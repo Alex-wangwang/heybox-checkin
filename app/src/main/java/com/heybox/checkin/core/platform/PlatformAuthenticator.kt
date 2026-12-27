@@ -18,6 +18,7 @@ import com.heybox.checkin.core.platform.smzdm.SmzdmClient
 import com.heybox.checkin.core.platform.tieba.TiebaClient
 import com.heybox.checkin.core.platform.vivo.VivoClient
 import com.heybox.checkin.core.platform.weibo.WeiboClient
+import com.heybox.checkin.core.platform.zaimanhua.ZaimanhuaClient
 import com.heybox.checkin.data.Platform
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -135,6 +136,8 @@ internal class PlatformAuthenticator(private val context: Context) {
         Platform.VIVO ->
             "https://passport.vivo.com.cn/v3/web/login/authorize?client_id=10" +
                 "&response_type=code&redirect_uri=https%3A%2F%2Fbbs.vivo.com.cn%2Fnewbbs%2F"
+        // 再漫画：网页登录页，账号密码 / 手机验证码 / 微信扫码都在这里完成
+        Platform.ZAIMANHUA -> "https://i.zaimanhua.com/login"
     }
 
     /** 网页登录会把凭据写在主域或登录域上，两处都要查。 */
@@ -161,6 +164,7 @@ internal class PlatformAuthenticator(private val context: Context) {
         Platform.HEYBOX -> emptyList()
         Platform.QUARK -> emptyList()
         Platform.VIVO -> listOf("https://bbs.vivo.com.cn/", "https://passport.vivo.com.cn/")
+        Platform.ZAIMANHUA -> listOf("https://i.zaimanhua.com/", "https://www.zaimanhua.com/")
     }
 
     /**
@@ -206,6 +210,11 @@ internal class PlatformAuthenticator(private val context: Context) {
             // 单独拿来调接口仍是「未登录」）；BBS-CSRF-TOKEN 登录后才有，作为兜底识别。
             Platform.VIVO -> main["refresh_token"]?.takeIf { it.isNotBlank() }
                 ?: main["BBS-CSRF-TOKEN"]?.takeIf { it.isNotBlank() }
+            // 再漫画的登录态放在 lginfo / addinfo 里，里面含 Bearer token；
+            // 两个域都可能落 Cookie，主域读不到时在备用域再找一遍。
+            Platform.ZAIMANHUA -> (sequenceOf(main) + others.asSequence())
+                .mapNotNull { it["lginfo"]?.takeIf(String::isNotBlank) ?: it["addinfo"]?.takeIf(String::isNotBlank) }
+                .firstOrNull()
         } ?: return null
 
         val cookies = linkedMapOf<String, String>()
@@ -328,6 +337,14 @@ internal class PlatformAuthenticator(private val context: Context) {
                         displayName = it.name,
                     )
                 }
+                // 再漫画的 uid / 昵称在 lginfo/addinfo 里；再用 userInfo 接口校验一次 token
+                Platform.ZAIMANHUA -> ZaimanhuaClient(http).profile(cookies)?.let {
+                    PlatformAuth(
+                        cookies = cookies.filterValues { value -> value.isNotBlank() },
+                        accountId = it.uid,
+                        displayName = it.name,
+                    )
+                }
             }
         }
 
@@ -350,6 +367,7 @@ internal class PlatformAuthenticator(private val context: Context) {
                     Platform.HEYBOX -> null
                     Platform.QUARK -> cookies[QuarkAuth.KEY_NICKNAME]?.takeIf { it.isNotBlank() }
                     Platform.VIVO -> VivoClient(http).profile(cookies)?.name
+                    Platform.ZAIMANHUA -> ZaimanhuaClient(http).profile(cookies)?.name
                 }
             }.getOrNull()
         }
@@ -370,6 +388,7 @@ internal class PlatformAuthenticator(private val context: Context) {
         }
         // 夸克的 uid 就是网盘账号 id，不是敏感凭据，可以直接当账号标识
         Platform.QUARK -> cookies[QuarkAuth.KEY_UID]?.takeIf { it.isNotBlank() }
+        Platform.ZAIMANHUA -> ZaimanhuaClient(http).loginInfo(cookies)?.uid
         else -> null
     }
 

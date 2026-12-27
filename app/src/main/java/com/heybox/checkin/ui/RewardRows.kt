@@ -77,6 +77,8 @@ internal object RewardRows {
             Platform.QUARK -> if (rows.isEmpty()) note() else detail() + tail()
             // 首行是「签到成功 · 积分 +N · 连签 N 天」，明细重复；明细为空时留着首行
             Platform.VIVO -> if (rows.isEmpty()) note() else detail() + tail()
+            // 再漫画同样：首行是「签到成功 · 积分 +N · 连签 N 天」
+            Platform.ZAIMANHUA -> if (rows.isEmpty()) note() else detail() + tail()
         }
     }
 
@@ -145,6 +147,10 @@ internal object RewardRows {
                 rewards["cards"]?.let { out += "补签卡 $it" }
             }
             Platform.VIVO -> {
+                rewards["points"]?.let { out += "积分 +$it" }
+                rewards["days"]?.let { out += "连签 $it 天" }
+            }
+            Platform.ZAIMANHUA -> {
                 rewards["points"]?.let { out += "积分 +$it" }
                 rewards["days"]?.let { out += "连签 $it 天" }
             }

@@ -7,5 +7,6 @@
 - 平台接口改版时，先更新对应夹具，再让契约测试暴露适配器需要跟着改的地方。
 
 目录按平台分：`tieba/`、`smzdm/`、`cloud189/`、`skland/`、`sonkwo/`（2.5 首批），
-以及 `bilibili/`、`netease/`、`mihoyo/`（2.6 续补）、`quark/`（2.9）、`vivo/`（2.9 之后）。
+以及 `bilibili/`、`netease/`、`mihoyo/`（2.6 续补）、`quark/`（2.9）、`vivo/`（2.9 之后）、`zaimanhua/`（2.10 之后）。
 `vivo/` 的 `auth_*.json` 与 `sign_*.json` 形状取自 2026-12-26 真实账号实测（已脱敏、假值）。
+`zaimanhua/` 是 2026-12-27 按公开实现整理的比例夹具，尚未用真实账号复核。

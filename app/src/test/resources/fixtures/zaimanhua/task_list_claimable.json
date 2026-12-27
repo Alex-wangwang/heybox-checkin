@@ -1,0 +1,32 @@
+{
+  "errno": 0,
+  "errmsg": "",
+  "data": {
+    "task": {
+      "dayTask": [
+        {
+          "id": 8,
+          "title": "每日签到",
+          "status": 2,
+          "currency": { "credits": 5 }
+        },
+        {
+          "id": 13,
+          "title": "阅读 10 分钟",
+          "status": 1,
+          "progress_count": 0,
+          "target_count": 10,
+          "currency": { "credits": 2 }
+        }
+      ],
+      "newUserTask": [],
+      "sumSignTask": {
+        "continuousSignDays": 3,
+        "sumSignDays": 12
+      }
+    },
+    "userCurrency": {
+      "credits": 123
+    }
+  }
+}
