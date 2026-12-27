@@ -59,7 +59,8 @@ class ReleaseContentTest {
             assertTrue("顺序应为 新增 → 修复 → 优化", index < optimize)
             if (fix >= 0) assertTrue("顺序应为 新增 → 修复 → 优化", fix < optimize)
         }
-        assertTrue("至少要有一节内容", fix >= 0 || optimize >= 0)
+        // 只加了新平台的版本可以只有「新增」分节，不在修复 / 优化上硬造条目
+        assertTrue("至少要有一节内容", index >= 0 || fix >= 0 || optimize >= 0)
     }
 
     @Test
