@@ -1043,12 +1043,9 @@ private fun WebLoginPane(
                     else -> null
                 },
                 // vivo 走电脑版布局：宽视口 + 概览模式，整页按宽度缩放到屏幕内
-                // 再漫画的登录页也是固定 1200px 的桌面布局，同样按概览模式缩进屏幕
-                overviewMode = platform == Platform.VIVO || platform == Platform.ZAIMANHUA,
-                // 页面内容多，给用户留一个可以随手放大缩小的按钮
-                zoomControls = platform == Platform.VIVO || platform == Platform.ZAIMANHUA,
-                // 再漫画登录页是固定 1200px 桌面布局，按屏幕宽度给一个初始缩放
-                initialScale = if (platform == Platform.ZAIMANHUA) 34 else null,
+                overviewMode = platform == Platform.VIVO,
+                // vivo 页面内容多，给用户留一个可以随手放大缩小的按钮
+                zoomControls = platform == Platform.VIVO,
                 modifier = Modifier.fillMaxSize(),
             )
             if (verifying) {
@@ -1126,7 +1123,7 @@ private fun WebLoginPane(
                         Platform.WEIBO -> "SUB"
                         Platform.SMZDM -> "sess"
                         Platform.VIVO -> "refresh_token"
-                        Platform.ZAIMANHUA -> "lginfo 或 addinfo"
+                        Platform.ZAIMANHUA -> "lginfo、addinfo 或 token"
                         else -> "SESSDATA 和 DedeUserID"
                     } + " 就行。" +
                     if (platform == Platform.NETEASE) "\nMUSIC_U 是 HttpOnly，要从请求头里复制。" else "",
@@ -1147,7 +1144,7 @@ private fun WebLoginPane(
                             Platform.WEIBO -> "SUB=...; SUBP=..."
                             Platform.SMZDM -> "sess=...; smzdm_id=..."
                             Platform.VIVO -> "refresh_token=...; BBS-CSRF-TOKEN=..."
-                            Platform.ZAIMANHUA -> "lginfo=...; addinfo=..."
+                            Platform.ZAIMANHUA -> "lginfo=...; addinfo=...; token=..."
                             else -> "SESSDATA=...; bili_jct=...; DedeUserID=..."
                         },
                         style = NumberTiny,
@@ -1193,7 +1190,8 @@ private fun WebLoginPane(
                         Platform.VIVO -> cookies.containsKey("refresh_token") ||
                             cookies.containsKey("BBS-CSRF-TOKEN")
                         Platform.ZAIMANHUA -> cookies.containsKey("lginfo") ||
-                            cookies.containsKey("addinfo")
+                            cookies.containsKey("addinfo") ||
+                            cookies.containsKey("token")
                         else -> cookies.containsKey("SESSDATA") && cookies.containsKey("DedeUserID")
                     }
                     if (!ok) {
@@ -1273,8 +1271,6 @@ private fun LoginWebView(
     overviewMode: Boolean = false,
     /** 是否显示页面自带的放大/缩小按钮。 */
     zoomControls: Boolean = false,
-    /** 固定初始缩放比例（百分比）；桌面固定宽度页面用，null 表示交给 WebView。 */
-    initialScale: Int? = null,
 ) {
     val context = LocalContext.current
     var web by remember { mutableStateOf<WebView?>(null) }
@@ -1304,7 +1300,6 @@ private fun LoginWebView(
                     setSupportZoom(true)
                     builtInZoomControls = true
                     displayZoomControls = zoomControls
-                    initialScale?.let { setInitialScale(it) }
                     // H5 登录页只应加载 HTTPS 首方资源；不接受混合内容，也不让网页读本地文件
                     mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                     allowFileAccess = false

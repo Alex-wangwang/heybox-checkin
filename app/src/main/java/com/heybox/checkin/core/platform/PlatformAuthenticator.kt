@@ -136,8 +136,8 @@ internal class PlatformAuthenticator(private val context: Context) {
         Platform.VIVO ->
             "https://passport.vivo.com.cn/v3/web/login/authorize?client_id=10" +
                 "&response_type=code&redirect_uri=https%3A%2F%2Fbbs.vivo.com.cn%2Fnewbbs%2F"
-        // 再漫画：网页登录页，账号密码 / 手机验证码 / 微信扫码都在这里完成
-        Platform.ZAIMANHUA -> "https://i.zaimanhua.com/login"
+        // 再漫画：手机版登录页，账号密码 / 手机验证码都在这里完成
+        Platform.ZAIMANHUA -> "https://m.zaimanhua.com/pages/user/user-login"
     }
 
     /** 网页登录会把凭据写在主域或登录域上，两处都要查。 */
@@ -164,7 +164,11 @@ internal class PlatformAuthenticator(private val context: Context) {
         Platform.HEYBOX -> emptyList()
         Platform.QUARK -> emptyList()
         Platform.VIVO -> listOf("https://bbs.vivo.com.cn/", "https://passport.vivo.com.cn/")
-        Platform.ZAIMANHUA -> listOf("https://i.zaimanhua.com/", "https://www.zaimanhua.com/")
+        Platform.ZAIMANHUA -> listOf(
+            "https://m.zaimanhua.com/",
+            "https://i.zaimanhua.com/",
+            "https://www.zaimanhua.com/",
+        )
     }
 
     /**
@@ -210,10 +214,14 @@ internal class PlatformAuthenticator(private val context: Context) {
             // 单独拿来调接口仍是「未登录」）；BBS-CSRF-TOKEN 登录后才有，作为兜底识别。
             Platform.VIVO -> main["refresh_token"]?.takeIf { it.isNotBlank() }
                 ?: main["BBS-CSRF-TOKEN"]?.takeIf { it.isNotBlank() }
-            // 再漫画的登录态放在 lginfo / addinfo 里，里面含 Bearer token；
-            // 两个域都可能落 Cookie，主域读不到时在备用域再找一遍。
+            // 再漫画的登录态放在 lginfo / addinfo / token 里，几个域都可能落 Cookie；
+            // 手机版登录页会直接写一个 host 为 .zaimanhua.com 的 token Cookie。
             Platform.ZAIMANHUA -> (sequenceOf(main) + others.asSequence())
-                .mapNotNull { it["lginfo"]?.takeIf(String::isNotBlank) ?: it["addinfo"]?.takeIf(String::isNotBlank) }
+                .mapNotNull {
+                    it["lginfo"]?.takeIf(String::isNotBlank)
+                        ?: it["addinfo"]?.takeIf(String::isNotBlank)
+                        ?: it["token"]?.takeIf(String::isNotBlank)
+                }
                 .firstOrNull()
         } ?: return null
 
