@@ -176,6 +176,38 @@ class MainActivitySmokeTest {
     }
 
     @Test
+    fun 起点登录页有标题和凭据说明() {
+        launch("preview_home" to true, "preview_platform" to "qidian")
+
+        compose.onNodeWithText("登录起点读书").assertExists()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithText("起点读书的签到只在 App 福利中心里，盒签需要从起点 App 抓一次包。")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    @Test
+    fun 百度网盘登录页有标题() {
+        launch("preview_home" to true, "preview_platform" to "baidupan")
+
+        compose.onNodeWithText("登录百度网盘").assertExists()
+    }
+
+    @Test
+    fun WorkBuddy登录页有标题和授权说明() {
+        launch("preview_home" to true, "preview_platform" to "workbuddy")
+
+        compose.onNodeWithText("登录WorkBuddy").assertExists()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithText("正在申请登录授权…").fetchSemanticsNodes().isNotEmpty() ||
+                compose.onAllNodesWithText("在下方网页用手机号 / 微信 / QQ 登录，完成后自动保存")
+                    .fetchSemanticsNodes().isNotEmpty() ||
+                compose.onAllNodesWithText("申请登录授权失败，请检查网络后重试")
+                    .fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    @Test
     fun 快捷方式能打开运行状态页() {
         launch("preview_home" to true, "shortcut" to "status")
 
@@ -225,8 +257,8 @@ class MainActivitySmokeTest {
      * 从今天页的账号卡进详情再返回，
      * 今天页必须原样留在那儿，不能把整页进场重播一遍。
      *
-     * 重播的表现是头部的汇总数字从 0 重新数起：那个 10 会变成 0，
-     * 页面上就只剩「今天已完成 10 个」这一个 10。
+     * 重播的表现是头部的汇总数字从 0 重新数起：那个 11 会变成 0，
+     * 页面上就只剩「今天已完成 11 个」这一个 11。
      * 这条护栏守的是「页面内容只能有一个调用点」那条规矩——
      * 调用点一变，这一层的组合会被拆掉重建，remember 全丢。
      */
@@ -234,8 +266,8 @@ class MainActivitySmokeTest {
     fun 从账号卡进详情再返回不重播整页进场() {
         launch("preview_home" to true, "preview_accounts" to true)
 
-        // 头部汇总 + 折叠摘要行各一个 10
-        val nines = compose.onAllNodesWithText("10").fetchSemanticsNodes().size
+        // 头部汇总 + 折叠摘要行各一个 11（数字跟着预览账号数走：15 个账号里 11 个已完成）
+        val nines = compose.onAllNodesWithText("11").fetchSemanticsNodes().size
         assertTrue("今天的汇总数字没出来（预览数据变了？）", nines >= 2)
 
         // 点开账号卡 → 详情页从卡片矩形长出来
@@ -245,13 +277,13 @@ class MainActivitySmokeTest {
         compose.waitForIdle()
         compose.onNodeWithText("← 返回").assertExists()
 
-        // 返回：一路上两个 10 都得在，不许被重播重置
+        // 返回：一路上两个 11 都得在，不许被重播重置
         compose.onNodeWithText("← 返回").performClick()
         var lost = 0
         repeat(40) {
             compose.mainClock.advanceTimeBy(60L)
             compose.waitForIdle()
-            if (compose.onAllNodesWithText("10").fetchSemanticsNodes().size < nines) lost++
+            if (compose.onAllNodesWithText("11").fetchSemanticsNodes().size < nines) lost++
         }
         assertEquals("返回时今天页的整页进场被重播了", 0, lost)
     }

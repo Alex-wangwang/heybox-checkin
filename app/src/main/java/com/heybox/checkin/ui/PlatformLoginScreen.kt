@@ -61,8 +61,11 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.heybox.checkin.core.platform.PlatformAuthenticator
 import com.heybox.checkin.core.platform.QrState
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import com.heybox.checkin.core.platform.kuro.KuroLoginResult
 import com.heybox.checkin.core.platform.kuro.KuroSmsResult
+import com.heybox.checkin.core.platform.qidian.QidianCredentials
 import com.heybox.checkin.data.Platform
 import com.heybox.checkin.ui.theme.Ink
 import com.heybox.checkin.ui.theme.NumberTiny
@@ -92,6 +95,48 @@ private const val UA_DESKTOP_CHROME =
 
 /** vivo 社区页：社区的会话 Cookie 只在它自己的域上，登录要靠这一跳领回来。 */
 private const val VIVO_COMMUNITY_URL = "https://bbs.vivo.com.cn/newbbs/"
+
+/**
+ * 让页面以为自己在电脑浏览器里。
+ *
+ * 响应式登录页判移动端常看 `navigator.userAgentData.mobile`，而这个值在 Android WebView 里
+ * 恒为 true：改 UA 字符串只影响站点看到的 UA，判移动端时它不看 UA。
+ * 这段脚本要在文档开始前跑（页面自己的脚本之前），否则首屏已经按移动版渲染完了。
+ */
+private const val DESKTOP_USER_AGENT_JS = """
+(function(){
+  try {
+    var brands = [
+      {brand: 'Chromium', version: '120'},
+      {brand: 'Google Chrome', version: '120'},
+      {brand: 'Not:A-Brand', version: '8'}
+    ];
+    Object.defineProperty(Navigator.prototype, 'userAgentData', {
+      configurable: true,
+      get: function() {
+        return {
+          mobile: false,
+          platform: 'Windows',
+          brands: brands,
+          getHighEntropyValues: function() {
+            return Promise.resolve({
+              mobile: false,
+              platform: 'Windows',
+              platformVersion: '10.0.0',
+              architecture: 'x86',
+              bitness: '64',
+              model: '',
+              uaFullVersion: '120.0.0.0',
+              fullVersionList: brands,
+              wow64: false
+            });
+          }
+        };
+      }
+    });
+  } catch (e) {}
+})();
+"""
 
 /** JS Bridge 只允许在这些自家域名上挂载；外部页面一律拦掉。 */
 private val SKLAND_HOSTS = setOf("skland.com", "hypergryph.com")
@@ -148,6 +193,10 @@ internal fun PlatformLoginScreen(
         Cloud189LoginScreen(onBack = onBack, onLoggedIn = onLoggedIn)
     } else if (platform == Platform.QUARK) {
         QuarkLoginScreen(onBack = onBack, onLoggedIn = onLoggedIn)
+    } else if (platform == Platform.QIDIAN) {
+        QidianLoginScreen(onBack = onBack, onLoggedIn = onLoggedIn)
+    } else if (platform == Platform.WORKBUDDY) {
+        WorkBuddyLoginScreen(onBack = onBack, onLoggedIn = onLoggedIn)
     } else {
         Column(
             modifier = Modifier
@@ -931,6 +980,273 @@ internal fun MihoyoStokenDialog(
     }
 }
 
+/* ------------------------------------------------------------------ 起点 */
+
+/**
+ * 起点读书：签到只在 App 福利中心里，网页端没有签到入口。
+ *
+ * 因此不复用 WebLoginPane，只收从起点 App 抓包得到的四项凭据。
+ * QidianClient 会先解密 QDInfo / SDKSign 校验格式，再用主页面确认账号。
+ */
+@Composable
+private fun QidianLoginScreen(
+    onBack: () -> Unit,
+    onLoggedIn: (Map<String, String>, String, String?) -> Unit,
+) {
+    var text by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    var loggingIn by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    fun login() {
+        if (loggingIn) return
+        error = null
+        val cookies = QidianCredentials.parse(text)
+        val missing = listOf("QDInfo", "SDKSign", "ywkey", "ywguid").filter {
+            cookies[it].isNullOrBlank()
+        }
+        if (missing.isNotEmpty()) {
+            error = "还缺 ${missing.joinToString("、")}，检查是否复制完整"
+            return
+        }
+        loggingIn = true
+        scope.launch {
+            val auth = PlatformAuthenticator(context).resolve(Platform.QIDIAN, cookies)
+            loggingIn = false
+            if (auth == null) {
+                error = "这组凭据读不到账号，可能已经过期或复制不完整"
+            } else {
+                onLoggedIn(auth.cookies, auth.accountId, auth.displayName)
+            }
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .navigationBarsPadding()
+            .imePadding(),
+    ) {
+        Spacer(Modifier.height(6.dp))
+        Box(modifier = Modifier.padding(horizontal = 20.dp)) {
+            LoginHead(platform = Platform.QIDIAN, onBack = onBack)
+        }
+        Spacer(Modifier.height(12.dp))
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp),
+        ) {
+            Text(
+                "起点读书的签到只在 App 福利中心里，盒签需要从起点 App 抓一次包。",
+                style = MaterialTheme.typography.bodyMedium,
+                color = Ink.ink,
+                fontSize = 13.sp,
+            )
+            Spacer(Modifier.height(10.dp))
+            Text(
+                "在起点读书 App 打开一次「福利中心」，用抓包工具抓 h5.if.qidian.com 的请求。\n" +
+                    "抓包工具里对那条请求选「复制为 cURL」，直接粘到下面即可；也可以手动填四项：\n" +
+                    "· QDInfo —— Cookie\n" +
+                    "· SDKSign —— 请求头\n" +
+                    "· ywkey —— Cookie（会过期，过期后要重新抓）\n" +
+                    "· ywguid —— Cookie",
+                style = NumberTiny,
+                color = Ink.muted,
+                fontSize = 12.sp,
+            )
+            Spacer(Modifier.height(14.dp))
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it },
+                minLines = 6,
+                maxLines = 12,
+                placeholder = {
+                    Text(
+                        "QDInfo=...; SDKSign=...; ywkey=...; ywguid=...",
+                        style = NumberTiny,
+                        color = Ink.muted,
+                        fontSize = 11.sp,
+                    )
+                },
+                shape = RoundedCornerShape(14.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = Ink.raised,
+                    unfocusedContainerColor = Ink.raised,
+                    focusedBorderColor = Ink.accent,
+                    unfocusedBorderColor = Ink.line,
+                    focusedTextColor = Ink.ink,
+                    unfocusedTextColor = Ink.ink,
+                    cursorColor = Ink.accent,
+                ),
+                textStyle = NumberTiny,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            error?.let {
+                Spacer(Modifier.height(8.dp))
+                Text(it, style = MaterialTheme.typography.bodySmall, color = Ink.error, fontSize = 12.sp)
+            }
+            Spacer(Modifier.height(16.dp))
+            val loginSource = remember { MutableInteractionSource() }
+            Text(
+                if (loggingIn) "正在读取账号…" else "登录",
+                style = MaterialTheme.typography.bodyMedium,
+                color = Ink.onInk,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 14.sp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .pressScale(loginSource, pressedScale = 0.97f, enabled = !loggingIn)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(if (loggingIn) Ink.muted else Ink.ink)
+                    .clickable(interactionSource = loginSource, enabled = !loggingIn) { login() }
+                    .padding(vertical = 13.dp),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
+            Spacer(Modifier.height(20.dp))
+        }
+    }
+}
+
+/* ------------------------------------------------------------------ WorkBuddy */
+
+/**
+ * WorkBuddy 登录：走官方插件授权页。
+ *
+ * 打开页面前先向官方接口申请一个 `state` 和授权地址；用户在网页里登录后，
+ * 授权结果由服务端按 state 记账，盒签在后台轮询把它取回来。
+ * 不依赖 Cookie，网页里用微信、手机号、QQ 登录都可以。
+ */
+@Composable
+private fun WorkBuddyLoginScreen(
+    onBack: () -> Unit,
+    onLoggedIn: (Map<String, String>, String, String?) -> Unit,
+) {
+    val context = LocalContext.current
+    val auth = remember { PlatformAuthenticator(context) }
+    var start by remember { mutableStateOf<com.heybox.checkin.core.platform.workbuddy.WorkBuddyClient.LoginStart?>(null) }
+    var preparing by remember { mutableStateOf(true) }
+    var hint by remember { mutableStateOf<String?>(null) }
+    var finished by remember { mutableStateOf(false) }
+    var retryTick by remember { mutableStateOf(0) }
+
+    LaunchedEffect(retryTick) {
+        preparing = true
+        start = null
+        hint = null
+        finished = false
+        val next = try {
+            auth.startWorkBuddyLogin()
+        } catch (_: Exception) {
+            null
+        }
+        preparing = false
+        if (next == null) {
+            hint = "申请登录授权失败，请检查网络后重试"
+        } else {
+            start = next
+        }
+    }
+
+    val currentStart = start
+    LaunchedEffect(currentStart?.state) {
+        val state = currentStart?.state ?: return@LaunchedEffect
+        val deadline = System.currentTimeMillis() + 5 * 60_000L
+        while (!finished && System.currentTimeMillis() < deadline) {
+            delay(2_000L)
+            val resolved = try {
+                auth.pollWorkBuddyLogin(state)
+            } catch (_: Exception) {
+                null
+            }
+            if (resolved != null) {
+                finished = true
+                onLoggedIn(resolved.cookies, resolved.accountId, resolved.displayName)
+                return@LaunchedEffect
+            }
+        }
+        if (!finished) {
+            hint = "授权已超时，请点「重试」重新申请"
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .navigationBarsPadding()
+            .imePadding(),
+    ) {
+        Spacer(Modifier.height(6.dp))
+        Box(modifier = Modifier.padding(horizontal = 20.dp)) {
+            LoginHead(platform = Platform.WORKBUDDY, onBack = onBack)
+        }
+        Spacer(Modifier.height(10.dp))
+        Text(
+            if (preparing) "正在申请登录授权…" else "在下方网页用手机号 / 微信 / QQ 登录，完成后自动保存",
+            style = NumberTiny,
+            color = Ink.muted,
+            fontSize = 11.sp,
+            modifier = Modifier.padding(horizontal = 20.dp),
+        )
+        Spacer(Modifier.height(8.dp))
+        Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
+            if (currentStart != null) {
+                LoginWebView(
+                    url = currentStart.authUrl,
+                    // 官方授权页按电脑版布局渲染：手机 UA 下登录入口挤在窄列里，
+                    // 换成电脑版 UA 后整页按桌面宽度排版，用概览模式缩进屏幕，
+                    // 再给用户留一个随手放大缩小的按钮
+                    userAgent = UA_DESKTOP_CHROME,
+                    overviewMode = true,
+                    zoomControls = true,
+                    // 页面自己写的是 width=device-width，只换 UA 布局还是窄版：
+                    // 把视口宽度钉成桌面宽度，它才出电脑版那套「扫码 + 其他方式」排版。
+                    // 640 是实测里卡片最大、二维码又能直接扫的宽度
+                    desktopViewportWidth = 640,
+                    // 页面判移动端看的是 navigator.userAgentData.mobile，
+                    // 这个值在 WebView 里恒为 true，只能在文档开始前改掉
+                    desktopUserAgentData = true,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        hint?.let {
+            Text(
+                it,
+                style = MaterialTheme.typography.bodySmall,
+                color = Ink.error,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp),
+            )
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Spacer(Modifier.weight(1f))
+            val retrySource = remember { MutableInteractionSource() }
+            Text(
+                "重试",
+                style = MaterialTheme.typography.bodyMedium,
+                color = Ink.onInk,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 13.sp,
+                modifier = Modifier
+                    .pressScale(retrySource, pressedScale = 0.94f)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(Ink.ink)
+                    .clickable(interactionSource = retrySource) { retryTick += 1 }
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+            )
+        }
+    }
+}
+
 /* ------------------------------------------------------------------ 网页 */
 
 /**
@@ -1271,6 +1587,23 @@ private fun LoginWebView(
     overviewMode: Boolean = false,
     /** 是否显示页面自带的放大/缩小按钮。 */
     zoomControls: Boolean = false,
+    /**
+     * 强制桌面视口宽度（CSS 像素）。
+     *
+     * 响应式登录页的 `viewport` 常写成 `width=device-width`，于是布局永远按手机宽度排，
+     * 换 UA 也不变——UA 只影响站点看到的浏览器身份。要让它出电脑版布局，得把
+     * viewport 宽度改成桌面宽度，再靠 initial-scale 把整页缩进屏幕，用户再双指放大细看。
+     * null 表示不动页面自己的视口。
+     */
+    desktopViewportWidth: Int? = null,
+    /**
+     * 让页面以为自己在电脑浏览器里。
+     *
+     * 页面判移动端常看 `navigator.userAgentData.mobile`，而这个值在 WebView 里恒为 true，
+     * 改 UA 字符串没用。只能在文档开始前（页面脚本跑之前）把它改成 false，
+     * 否则首屏就已经按移动版渲染完了。这里用 [WebViewCompat.addDocumentStartJavaScript]。
+     */
+    desktopUserAgentData: Boolean = false,
 ) {
     val context = LocalContext.current
     var web by remember { mutableStateOf<WebView?>(null) }
@@ -1312,6 +1645,19 @@ private fun LoginWebView(
                     // 登录凭据只应写在当前站点；第三方 Cookie 没用到，关掉减少被跨站页面带走的风险
                     setAcceptThirdPartyCookies(view, false)
                 }
+                // 文档开始前注入：页面脚本跑之前就把「我是电脑浏览器」写好，
+                // 否则首屏已经按移动版渲染完了，事后改也来不及。
+                if (desktopUserAgentData &&
+                    WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
+                ) {
+                    runCatching {
+                        WebViewCompat.addDocumentStartJavaScript(
+                            view,
+                            DESKTOP_USER_AGENT_JS,
+                            setOf("https://www.codebuddy.cn", "https://codebuddy.cn"),
+                        )
+                    }
+                }
                 webViewClient = object : WebViewClient() {
                     // bilibili://、intent:// 这类深链在 WebView 里打不开，拦掉别让页面报错
                     override fun shouldOverrideUrlLoading(
@@ -1324,6 +1670,28 @@ private fun LoginWebView(
 
                     override fun onPageFinished(view: WebView, url: String?) {
                         canGoBack = view.canGoBack()
+                        // 桌面视口：把页面自己的 viewport meta 改成桌面宽度，
+                        // 布局就会按电脑版排版；再用 initial-scale 把整页缩进屏幕。
+                        // 实测这版 WebView 只有 initial-scale 能决定缩放（概览模式不生效），
+                        // 所以缩放比按「屏幕 CSS 宽度 / 桌面宽度」现算，各个机型都对得上。
+                        // 同时放开 maximum-scale / user-scalable，否则页面禁止双指放大。
+                        desktopViewportWidth?.let { width ->
+                            view.evaluateJavascript(
+                                "(function(){var target=$width;" +
+                                    "function fit(){var m=document.querySelector('meta[name=viewport]');" +
+                                    "if(!m){m=document.createElement('meta');m.setAttribute('name','viewport');" +
+                                    "document.head.appendChild(m);}" +
+                                    "var sw=(window.screen&&window.screen.width)||window.innerWidth||target;" +
+                                    "var scale=Math.min(1,sw/target);" +
+                                    "var want='width='+target+', initial-scale='+(Math.round(scale*1000)/1000)+" +
+                                    "', maximum-scale=5.0, user-scalable=yes';" +
+                                    // 只在内容真的变了时才写：用户双指放大后别把它顶回去
+                                    "if((m.getAttribute('content')||'')!==want){m.setAttribute('content',want);}}" +
+                                    "fit();if(!window.__hxVpTimer){window.__hxVpTimer=setInterval(fit,500);}" +
+                                    "window.setTimeout(fit,300);})()",
+                                null,
+                            )
+                        }
                         // vivo 通行证停在「账号中心」= 已登录，但社区 Cookie 还没落到 bbs 上。
                         // 回社区页让它把会话领走；次数有上限，避免来回打转。
                         if (url != null &&

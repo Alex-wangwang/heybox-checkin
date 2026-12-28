@@ -1036,6 +1036,7 @@ internal fun HomeScreen(
                         key == "bbs" -> detailOptions.copy(bbsSign = on)
                         key == "auto_renew" -> detailOptions.copy(autoRenew = on)
                         key == "vip_sign" -> detailOptions.copy(vipSign = on)
+                        key == "growth" -> detailOptions.copy(growth = on)
                         // 按游戏开关：米游社 / 森空岛 / 库街区共用 games 一个字段
                         key in KNOWN_GAMES -> detailOptions.copy(
                             games = if (on) detailOptions.games + key else detailOptions.games - key,
@@ -1779,6 +1780,8 @@ private fun previewStates(
                 AccountCardState(AccountState.DONE, "积分 +5 · 连签 6 天", "07:28")
             entry.ref == AccountRef(Platform.VIVO, 0) ->
                 AccountCardState(AccountState.DONE, "积分 +5 · 连签 3 天", "07:20")
+            entry.ref == AccountRef(Platform.WORKBUDDY, 0) ->
+                AccountCardState(AccountState.DONE, "积分 +100 · 连签 3 天", "07:15")
             else -> AccountCardState(AccountState.NONE, "还没有登录")
         }
     }

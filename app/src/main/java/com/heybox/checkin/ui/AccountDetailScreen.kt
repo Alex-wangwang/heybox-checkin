@@ -386,6 +386,28 @@ internal fun AccountDetailScreen(
                     ZaimanhuaTaskRows(record = record)
                 }
             }
+            Platform.QIDIAN -> {
+                Spacer(Modifier.height(18.dp))
+                DetailSection("今日任务") {
+                    QidianTaskRows(record = record)
+                }
+            }
+            Platform.BAIDUPAN -> {
+                Spacer(Modifier.height(18.dp))
+                DetailSection("今日任务") {
+                    BaiduPanTaskRows(record = record)
+                }
+            }
+            Platform.WORKBUDDY -> {
+                Spacer(Modifier.height(18.dp))
+                DetailSection("今日任务") {
+                    WorkBuddyTaskRows(
+                        options = options,
+                        record = record,
+                        onToggle = onToggleOption,
+                    )
+                }
+            }
         }
 
         Spacer(Modifier.height(18.dp))
@@ -1044,6 +1066,164 @@ private fun SummaryCard(
                     }
                 }
             }
+            Platform.QIDIAN -> {
+                val days = record?.rewards?.get("days")
+                val week = record?.rewards?.get("week")
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(
+                        when {
+                            days != null -> "$days 天"
+                            record?.signed == true -> "已签"
+                            else -> "—"
+                        },
+                        style = NumberStyle,
+                        color = Ink.ink,
+                        fontSize = 30.sp,
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            when {
+                                record?.signed != true -> "今日未签"
+                                days != null -> "连续签到"
+                                else -> "今日已签"
+                            },
+                            style = NumberSmall,
+                            color = Ink.muted,
+                            fontSize = 12.sp,
+                        )
+                        if (week != null) {
+                            Spacer(Modifier.height(3.dp))
+                            Text(
+                                "本周签到 $week/7 天",
+                                style = NumberTiny,
+                                color = Ink.muted,
+                                fontSize = 11.sp,
+                            )
+                        }
+                        record?.balance?.let {
+                            Spacer(Modifier.height(3.dp))
+                            Text(
+                                "点币余额 $it",
+                                style = NumberTiny,
+                                color = Ink.muted,
+                                fontSize = 11.sp,
+                            )
+                        }
+                    }
+                }
+            }
+            Platform.BAIDUPAN -> {
+                val growth = record?.rewards?.get("growth")
+                val days = record?.rewards?.get("days")
+                val growthValue = record?.rewards?.get("growth_value")
+                val points = record?.rewards?.get("points") ?: record?.balance
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(
+                        when {
+                            growth != null -> "+$growth"
+                            record?.signed == true -> "已签"
+                            else -> "—"
+                        },
+                        style = NumberStyle,
+                        color = Ink.ink,
+                        fontSize = 30.sp,
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            when {
+                                record?.signed != true -> "今日未签"
+                                growth != null -> "今日成长值"
+                                else -> "今日已签"
+                            },
+                            style = NumberSmall,
+                            color = Ink.muted,
+                            fontSize = 12.sp,
+                        )
+                        if (days != null || growthValue != null) {
+                            Spacer(Modifier.height(3.dp))
+                            Text(
+                                listOfNotNull(
+                                    days?.let { "连签 $it 天" },
+                                    growthValue?.let { "成长值 $it" },
+                                ).joinToString(" · "),
+                                style = NumberTiny,
+                                color = Ink.muted,
+                                fontSize = 11.sp,
+                            )
+                        }
+                        if (points != null) {
+                            Spacer(Modifier.height(3.dp))
+                            Text(
+                                "积分余额 $points",
+                                style = NumberTiny,
+                                color = Ink.muted,
+                                fontSize = 11.sp,
+                            )
+                        }
+                    }
+                }
+            }
+            Platform.WORKBUDDY -> {
+                val credit = record?.rewards?.get("credit")
+                val growth = record?.rewards?.get("growth")
+                val days = record?.rewards?.get("days")
+                // 大字是「今天一共拿到多少积分」：签到积分 + 成长中心积分。
+                val total = (credit ?: 0L) + (growth ?: 0L)
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(
+                        when {
+                            total > 0L -> "+$total"
+                            record?.signed == true -> "已签"
+                            else -> "—"
+                        },
+                        style = NumberStyle,
+                        color = Ink.ink,
+                        fontSize = 30.sp,
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            when {
+                                record?.signed != true -> "今日未签"
+                                total > 0L -> "今日积分"
+                                else -> "今日已签"
+                            },
+                            style = NumberSmall,
+                            color = Ink.muted,
+                            fontSize = 12.sp,
+                        )
+                        if (growth != null) {
+                            Spacer(Modifier.height(3.dp))
+                            Text(
+                                "成长中心 +$growth",
+                                style = NumberTiny,
+                                color = Ink.muted,
+                                fontSize = 11.sp,
+                            )
+                        }
+                        if (days != null) {
+                            Spacer(Modifier.height(3.dp))
+                            Text(
+                                "连签 $days 天",
+                                style = NumberTiny,
+                                color = Ink.muted,
+                                fontSize = 11.sp,
+                            )
+                        }
+                        record?.balance?.let {
+                            Spacer(Modifier.height(3.dp))
+                            Text(
+                                "积分余额 $it",
+                                style = NumberTiny,
+                                color = Ink.muted,
+                                fontSize = 11.sp,
+                            )
+                        }
+                    }
+                }
+            }
         }
         // 天翼云盘、什么值得买的余额快照对账：详情页也标一句，不只藏在记录日历里
         if (record?.signUnpaid == true &&
@@ -1612,10 +1792,142 @@ private fun ZaimanhuaTaskRows(record: RunRecord?) {
     }
 }
 
+/** 起点读书：每日签到 + 本周进度、连签天数。 */
+@Composable
+private fun QidianTaskRows(record: RunRecord?) {
+    val note = if (record?.signed == true) {
+        listOfNotNull(
+            record.rewards["week"]?.let { "本周签到 $it/7 天" },
+            record.rewards["days"]?.let { "连签 $it 天" },
+        ).joinToString(" · ").takeIf { it.isNotBlank() }
+    } else {
+        record?.error?.takeIf { it.isNotBlank() }
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .glass(24.dp, raised = false)
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+    ) {
+        DetailTaskRow(
+            label = "每日签到",
+            state = when {
+                record == null -> "—"
+                record.signed -> "已完成"
+                !record.error.isNullOrBlank() -> "失败"
+                else -> "待执行"
+            },
+            note = note,
+            trailing = null,
+        )
+    }
+}
+
+/** 百度网盘：成长值签到、每日答题、PC 积分签到。 */
+@Composable
+private fun BaiduPanTaskRows(record: RunRecord?) {
+    fun state(key: String): String = when (record?.taskStates?.get(key)) {
+        "finish" -> "已完成"
+        "skipped" -> "未开放"
+        "failed" -> "失败"
+        else -> when {
+            record == null -> "—"
+            // 老记录没有 taskStates：整次成功就按已完成显示，别写成「待执行」
+            record.taskStates.isEmpty() && record.signed -> "已完成"
+            else -> "待执行"
+        }
+    }
+    fun note(key: String): String? = when {
+        record?.taskStates?.get(key) == "skipped" -> "需要超级会员"
+        record?.taskStates?.get(key) == "failed" -> record.error?.takeIf { it.isNotBlank() }
+        else -> null
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .glass(24.dp, raised = false)
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+    ) {
+        DetailTaskRow(label = "成长值签到", state = state("growth"), note = note("growth"))
+        DetailTaskRow(label = "每日答题", state = state("answer"), note = note("answer"))
+        DetailTaskRow(label = "积分签到", state = state("points"), note = note("points"))
+    }
+}
+
+/** WorkBuddy：每日签到 + 成长中心领奖。 */
+@Composable
+private fun WorkBuddyTaskRows(
+    options: PlatformOptions,
+    record: RunRecord?,
+    onToggle: (String, Boolean) -> Unit,
+) {
+    val taskState = record?.taskStates?.get("checkin")
+    val state = when (taskState) {
+        "finish" -> "已完成"
+        "skipped" -> "未开放"
+        "failed" -> "失败"
+        else -> when {
+            record == null -> "—"
+            record.taskStates.isEmpty() && record.signed -> "已完成"
+            else -> "待执行"
+        }
+    }
+    val note = when {
+        taskState == "skipped" && record.summary.orEmpty().contains("企业") -> "企业账号不支持个人签到"
+        taskState == "skipped" -> "当前没有签到活动"
+        taskState == "failed" -> record?.error?.takeIf { it.isNotBlank() }?.take(40)
+        else -> null
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .glass(24.dp, raised = false)
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+    ) {
+        DetailTaskRow(label = "每日签到", state = state, note = note)
+        DetailTaskRow(
+            label = "成长中心",
+            state = growthState(record),
+            note = if (options.growth) "领已完成任务的奖励" else null,
+            trailing = {
+                Switch(
+                    checked = options.growth,
+                    onCheckedChange = { onToggle("growth", it) },
+                    colors = switchColors(),
+                    modifier = Modifier.size(width = 40.dp, height = 24.dp),
+                )
+            },
+        )
+    }
+}
+
+/**
+ * 成长中心这一行的状态。
+ *
+ * 成长中心有六个子步骤（任务、礼包、活动、补登、兑换、盲盒/Buddy），
+ * 任何一个领到了都算这一行有收获。
+ *
+ * 子步骤状态缺失时（比如旧记录没存下来）看积分：领到过就说明做成了。
+ */
+private fun growthState(record: RunRecord?): String? {
+    if (record == null) return "—"
+    val states = record.taskStates
+        .filterKeys { it != "checkin" }
+        .values
+        .toList()
+    if (states.isNotEmpty()) {
+        return when {
+            states.any { it == "finish" } -> "已完成"
+            states.any { it == "failed" } -> "失败"
+            else -> "无可领"
+        }
+    }
+    return if ((record.rewards["growth"] ?: 0L) > 0L) "已完成" else "待执行"
+}
+
 /** 详情页里的一行任务：左标题右开关。 */
 @Composable
-private fun DetailTaskRow(
-    label: String,
+private fun DetailTaskRow(    label: String,
     state: String?,
     note: String? = null,
     trailing: (@Composable () -> Unit)? = null,

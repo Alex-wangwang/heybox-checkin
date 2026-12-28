@@ -722,6 +722,96 @@ internal fun PlatformIcon(
                     drawPath(left, tint, style = stroke)
                     drawPath(right, tint, style = stroke)
                 }
+                // 起点读书：一支钢笔尖
+                Platform.QIDIAN -> {
+                    val nib = Path().apply {
+                        moveTo(w * 0.50f, w * 0.08f)
+                        lineTo(w * 0.84f, w * 0.54f)
+                        lineTo(w * 0.62f, w * 0.88f)
+                        lineTo(w * 0.50f, w * 0.70f)
+                        lineTo(w * 0.38f, w * 0.88f)
+                        lineTo(w * 0.16f, w * 0.54f)
+                        close()
+                    }
+                    drawPath(nib, tint, style = stroke)
+                    drawLine(
+                        tint,
+                        Offset(w * 0.50f, w * 0.26f),
+                        Offset(w * 0.50f, w * 0.60f),
+                        stroke.width,
+                        StrokeCap.Round,
+                    )
+                    drawCircle(tint, radius = w * 0.045f, center = Offset(w * 0.50f, w * 0.52f))
+                }
+                // 百度网盘：一朵云加向下的箭头（下载/网盘）
+                Platform.BAIDUPAN -> {
+                    val cloud = Path().apply {
+                        moveTo(w * 0.24f, w * 0.64f)
+                        quadraticBezierTo(w * 0.06f, w * 0.64f, w * 0.08f, w * 0.48f)
+                        quadraticBezierTo(w * 0.10f, w * 0.32f, w * 0.26f, w * 0.32f)
+                        quadraticBezierTo(w * 0.30f, w * 0.10f, w * 0.54f, w * 0.10f)
+                        quadraticBezierTo(w * 0.76f, w * 0.10f, w * 0.80f, w * 0.32f)
+                        quadraticBezierTo(w * 0.96f, w * 0.34f, w * 0.94f, w * 0.50f)
+                        quadraticBezierTo(w * 0.92f, w * 0.64f, w * 0.78f, w * 0.64f)
+                    }
+                    drawPath(cloud, tint, style = stroke)
+                    drawLine(
+                        tint,
+                        Offset(w * 0.50f, w * 0.44f),
+                        Offset(w * 0.50f, w * 0.80f),
+                        stroke.width,
+                        StrokeCap.Round,
+                    )
+                    drawLine(
+                        tint,
+                        Offset(w * 0.38f, w * 0.68f),
+                        Offset(w * 0.50f, w * 0.80f),
+                        stroke.width,
+                        StrokeCap.Round,
+                    )
+                    drawLine(
+                        tint,
+                        Offset(w * 0.62f, w * 0.68f),
+                        Offset(w * 0.50f, w * 0.80f),
+                        stroke.width,
+                        StrokeCap.Round,
+                    )
+                }
+                // WorkBuddy：带天线的机器人头（对齐官方 WorkBuddy 机器人形象）
+                Platform.WORKBUDDY -> {
+                    drawLine(
+                        tint,
+                        Offset(w * 0.50f, w * 0.10f),
+                        Offset(w * 0.50f, w * 0.22f),
+                        stroke.width,
+                        StrokeCap.Round,
+                    )
+                    drawCircle(tint, radius = w * 0.05f, center = Offset(w * 0.50f, w * 0.09f))
+                    drawRoundRect(
+                        color = tint,
+                        topLeft = Offset(w * 0.16f, w * 0.24f),
+                        size = Size(w * 0.68f, w * 0.56f),
+                        cornerRadius = CornerRadius(w * 0.20f),
+                        style = stroke,
+                    )
+                    drawCircle(
+                        color = tint,
+                        radius = w * 0.055f,
+                        center = Offset(w * 0.36f, w * 0.50f),
+                    )
+                    drawCircle(
+                        color = tint,
+                        radius = w * 0.055f,
+                        center = Offset(w * 0.64f, w * 0.50f),
+                    )
+                    drawLine(
+                        tint,
+                        Offset(w * 0.38f, w * 0.88f),
+                        Offset(w * 0.62f, w * 0.88f),
+                        stroke.width,
+                        StrokeCap.Round,
+                    )
+                }
             }
         }
     }
@@ -744,6 +834,9 @@ internal fun Platform.tint(): Color = when (this) {
     Platform.QUARK -> Color(0xFF7A83D6)
     Platform.VIVO -> Color(0xFF4C6FFF)
     Platform.ZAIMANHUA -> Color(0xFFB07AA8)
+    Platform.QIDIAN -> Color(0xFFD25858)
+    Platform.BAIDUPAN -> Color(0xFF4A8CF0)
+    Platform.WORKBUDDY -> Color(0xFF2FA8A0)
 }
 
 /**

@@ -105,6 +105,14 @@ internal fun rewardTrend(platform: Platform, history: List<RunRecord>): RewardTr
     Platform.VIVO -> dailyTrend(history, 30, "每日积分") { it.rewards["points"] }
     // 再漫画：每天签到领到的积分
     Platform.ZAIMANHUA -> dailyTrend(history, 30, "每日积分") { it.rewards["points"] }
+    // 起点读书：点币是余额，画折线
+    Platform.QIDIAN -> balanceTrend(history, "点币余额 · 近一年") { it.balance }
+    // 百度网盘：积分是余额，画折线；老记录没有余额就退回每日成长值
+    Platform.BAIDUPAN -> balanceTrend(history, "积分余额 · 近一年") { it.balance }
+        ?: dailyTrend(history, 30, "每日成长值") { it.rewards["growth"] }
+    // WorkBuddy：积分余额折线；老记录没有余额就退回每日积分
+    Platform.WORKBUDDY -> balanceTrend(history, "积分余额 · 近一年") { it.balance }
+        ?: dailyTrend(history, 30, "每日积分") { it.rewards["credit"] }
 }
 
 /** 余额走势：一条线，末点是现在的余额。 */

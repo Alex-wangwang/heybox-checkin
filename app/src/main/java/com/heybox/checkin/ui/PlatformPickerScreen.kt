@@ -114,6 +114,9 @@ internal fun PlatformPickerScreen(
                             Platform.QUARK -> "扫码登录 · 每日签到领空间"
                             Platform.VIVO -> "网页登录 · 每日签到"
                             Platform.ZAIMANHUA -> "网页登录 · 每日签到"
+                            Platform.QIDIAN -> "抓包凭据 · 每日签到"
+                            Platform.BAIDUPAN -> "网页登录 · 签到答题"
+                            Platform.WORKBUDDY -> "网页登录 · 签到领积分"
                         },
                         style = NumberTiny,
                         color = Ink.muted,

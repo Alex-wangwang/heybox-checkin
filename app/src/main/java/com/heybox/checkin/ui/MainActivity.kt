@@ -368,6 +368,24 @@ private fun previewAccountEntries(): List<AccountEntry> = listOf(
         hasCredentials = true,
     ),
     AccountEntry(
+        ref = AccountRef(Platform.BAIDUPAN, 0),
+        label = "网盘用户",
+        platform = Platform.BAIDUPAN,
+        slot = 0,
+        expired = false,
+        paused = false,
+        hasCredentials = true,
+    ),
+    AccountEntry(
+        ref = AccountRef(Platform.WORKBUDDY, 0),
+        label = "AI 助手用户",
+        platform = Platform.WORKBUDDY,
+        slot = 0,
+        expired = false,
+        paused = false,
+        hasCredentials = true,
+    ),
+    AccountEntry(
         ref = AccountRef(Platform.VIVO, 0),
         label = "社区玩家",
         platform = Platform.VIVO,
@@ -557,6 +575,31 @@ private fun platformPreview(
             rewards = mapOf("signed" to 1L, "points" to 5L, "days" to 3L)
             summary = "再漫画 签到成功 · 积分 +5 · 连签 3 天"
         }
+        Platform.QIDIAN -> {
+            rewards = mapOf("signed" to 1L, "days" to 3L, "week" to 5L, "fragments" to 2L)
+            summary = "起点读书 签到成功 · 连签 3 天 · 本周 5/7 天"
+        }
+        Platform.BAIDUPAN -> {
+            rewards = mapOf(
+                "signed" to 1L,
+                "growth" to 17L,
+                "days" to 5L,
+                "points" to 1_234L,
+                "growth_value" to 34_567L,
+                "level" to 7L,
+            )
+            summary = "百度网盘 签到成功 · 成长值 +17 · 连签 5 天 · 积分 1234"
+        }
+        Platform.WORKBUDDY -> {
+            rewards = mapOf(
+                "signed" to 1L,
+                "credit" to 100L,
+                "growth" to 180L,
+                "energy" to 3L,
+                "days" to 3L,
+            )
+            summary = "WorkBuddy 签到成功 · +100 积分 · 连签 3 天 · 成长 +180 积分 · 积分余额 531"
+        }
     }
     return (40 downTo 0).map { daysAgo ->
         if (missed && daysAgo <= 2) {
@@ -568,12 +611,29 @@ private fun platformPreview(
                 platform = platform,
                 success = true,
                 summary = summary,
+                // WorkBuddy 的成长中心有六个子步骤，详情页要按它们的状态显示
+                tasks = if (platform == Platform.WORKBUDDY) {
+                    mapOf(
+                        "checkin" to "finish",
+                        "growth" to "finish",
+                        "gift" to "finish",
+                        "makeup" to "skipped",
+                        "redeem" to "finish",
+                        "lottery" to "skipped",
+                        "buddy" to "finish",
+                    )
+                } else {
+                    emptyMap()
+                },
                 // 每天的数要有点起伏：全一样的话走势图就是一把梳子，看不出任何信息
                 rewards = rewards.mapValues { (_, value) -> value + (daysAgo % 5) },
                 // B 币余额：记录页照着小黑盒的 H 币那样画一条余额走势
                 balance = when (platform) {
                     Platform.BILIBILI -> 300L + (40 - daysAgo) * 4L
                     Platform.SMZDM -> 1_200L + (40 - daysAgo) * 3L
+                    Platform.QIDIAN -> 2_000L + (40 - daysAgo) * 2L
+                    Platform.BAIDUPAN -> 1_200L + (40 - daysAgo) * 10L
+                    Platform.WORKBUDDY -> 400L + (40 - daysAgo) * 4L
                     else -> null
                 },
             )
@@ -622,7 +682,7 @@ private fun previewInboxMessages(): List<InboxMessage> {
         InboxMessage(
             id = "preview-disclaimer",
             title = "使用声明与免责声明",
-            body = "一、身份\n盒签是非官方客户端，与小黑盒、哔哩哔哩、百度贴吧、网易云音乐、米哈游、鹰角网络、库洛游戏、杉果、微博、中国电信、什么值得买、夸克网盘、vivo 社区、再漫画均无任何关联、合作或授权。名称与图标仅为说明用途，不代表官方认可。\n\n" +
+            body = "一、身份\n盒签是非官方客户端，与小黑盒、哔哩哔哩、百度贴吧、网易云音乐、米哈游、鹰角网络、库洛游戏、杉果、微博、中国电信、什么值得买、夸克网盘、vivo 社区、再漫画、起点读书均无任何关联、合作或授权。名称与图标仅为说明用途，不代表官方认可。\n\n" +
                 "二、用途限制\n仅供个人学习与自用。请勿用于代签、售卖、批量养号等商业行为，也不要以任何形式对外分发修改版或收取费用。\n\n" +
                 "三、账号风险\n平台可能对自动化行为做风控。签到奖励异常、账号受限或封禁的风险由使用者自行承担；" +
                 "同一设备登录多个账号也可能被平台关联。使用前请自行评估平台协议与当地法规。\n\n" +

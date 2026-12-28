@@ -242,7 +242,20 @@ internal fun runRecordFromJson(json: org.json.JSONObject, rejectFuture: Boolean 
     )
 }
 
-private val TASK_STATES = setOf("waiting", "executed", "finish", "blocked")
+/**
+ * 历史记录里允许的「任务状态」词表。
+ *
+ * 平台客户端会按自己的语义写这些值：`finish` 已完成、`executed` 跑过但没成、
+ * `waiting` 没轮到、`failed` 这个任务失败（网易云云贝/乐签、米游社、森空岛、库街区、
+ * 百度网盘、WorkBuddy）、`none` 没绑定角色、`already` 今日已签、`skipped` 跳过（小黑盒已签过、
+ * 百度网盘非会员没有成长值任务、WorkBuddy 没有签到活动或企业账号）、`blocked` 被风控暂停。
+ *
+ * 少列一个就会「写进去、读出来丢了」：记录页的任务行会从「未开放 / 失败」掉回「待执行」。
+ * 新平台加新状态时同步加进来。
+ */
+internal val TASK_STATES = setOf(
+    "waiting", "executed", "finish", "blocked", "failed", "none", "already", "skipped",
+)
 private const val TASK_ID_MAX = 24
 private const val TASK_DELTA_LIMIT = 10_000_000L
 private const val EXP_LIMIT = 100_000_000L

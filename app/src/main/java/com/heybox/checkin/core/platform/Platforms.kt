@@ -8,11 +8,13 @@ import com.heybox.checkin.core.RunTimeoutException
 import com.heybox.checkin.core.Transport
 import com.heybox.checkin.core.platform.bilibili.BilibiliClient
 import com.heybox.checkin.core.platform.bilibili.BilibiliDeviceInfo
+import com.heybox.checkin.core.platform.baidupan.BaiduPanClient
 import com.heybox.checkin.core.platform.cloud189.Cloud189Client
 import com.heybox.checkin.core.platform.kuro.KuroClient
 import com.heybox.checkin.core.platform.mihoyo.MihoyoClient
 import com.heybox.checkin.core.platform.mihoyo.MihoyoDevice
 import com.heybox.checkin.core.platform.netease.NeteaseClient
+import com.heybox.checkin.core.platform.qidian.QidianClient
 import com.heybox.checkin.core.platform.quark.QuarkClient
 import com.heybox.checkin.core.platform.skland.SklandClient
 import com.heybox.checkin.core.platform.skland.SklandDevice
@@ -21,6 +23,7 @@ import com.heybox.checkin.core.platform.sonkwo.SonkwoClient
 import com.heybox.checkin.core.platform.tieba.TiebaClient
 import com.heybox.checkin.core.platform.vivo.VivoClient
 import com.heybox.checkin.core.platform.weibo.WeiboClient
+import com.heybox.checkin.core.platform.workbuddy.WorkBuddyClient
 import com.heybox.checkin.core.platform.zaimanhua.ZaimanhuaClient
 import com.heybox.checkin.data.AppLog
 import com.heybox.checkin.data.FailureKind
@@ -89,8 +92,11 @@ internal object Platforms {
                 Platform.CLOUD189 -> Cloud189Client(http).runDaily(cookies, options, onStage)
                 Platform.SMZDM -> SmzdmClient(http).runDaily(cookies, options, onStage)
                 Platform.QUARK -> QuarkClient(http).runDaily(cookies, options, onStage)
+                Platform.BAIDUPAN -> BaiduPanClient(http).runDaily(cookies, options, onStage)
                 Platform.VIVO -> VivoClient(http).runDaily(cookies, options, onStage)
                 Platform.ZAIMANHUA -> ZaimanhuaClient(http).runDaily(cookies, options, onStage)
+                Platform.QIDIAN -> QidianClient(http).runDaily(cookies, options, onStage)
+                Platform.WORKBUDDY -> WorkBuddyClient(http).runDaily(cookies, options, onStage)
                 Platform.HEYBOX -> PlatformRunResult.failure(
                     "小黑盒不走平台通道",
                     FailureKind.OTHER,
@@ -189,8 +195,11 @@ internal object Platforms {
                 Platform.CLOUD189 -> Cloud189Client(http).probeSession(cookies)
                 Platform.SMZDM -> SmzdmClient(http).probeSession(cookies)
                 Platform.QUARK -> QuarkClient(http).probeSession(cookies)
+                Platform.BAIDUPAN -> BaiduPanClient(http).probeSession(cookies)
                 Platform.VIVO -> VivoClient(http).probeSession(cookies)
                 Platform.ZAIMANHUA -> ZaimanhuaClient(http).probeSession(cookies)
+                Platform.QIDIAN -> QidianClient(http).probeSession(cookies)
+                Platform.WORKBUDDY -> WorkBuddyClient(http).probeSession(cookies)
                 // 小黑盒不走平台通道，凭据在 SessionStore 里，由 SessionHealth 单独探测
                 Platform.HEYBOX -> SessionProbeResult.Unsupported
             }

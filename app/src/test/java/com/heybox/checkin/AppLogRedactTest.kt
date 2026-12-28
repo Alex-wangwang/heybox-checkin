@@ -234,6 +234,56 @@ class AppLogRedactTest {
     }
 
     @Test
+    fun `起点读书的签名与登录 Cookie 也要脱敏`() {
+        val text = """{"QDInfo":"qdinfo-secret","SDKSign":"sdksign-secret","ywkey":"ywkey-secret","ywguid":"517242860"}"""
+        val redacted = AppLog.redact(text)
+
+        listOf("qdinfo-secret", "sdksign-secret", "ywkey-secret", "517242860")
+            .forEach { assertFalse(it, redacted.contains(it)) }
+        assertTrue(redacted.contains("<脱敏>"))
+    }
+
+    @Test
+    fun `起点读书登录 query 里的签名与 Cookie 被替换`() {
+        val text = "https://h5.if.qidian.com/argus/api/v2/checkin/checkin?QDInfo=qdinfo-secret&SDKSign=sdksign-secret&ywkey=ywkey-secret&ywguid=517242860"
+        val redacted = AppLog.redact(text)
+
+        listOf("qdinfo-secret", "sdksign-secret", "ywkey-secret", "517242860")
+            .forEach { assertFalse(it, redacted.contains(it)) }
+        assertTrue(redacted.contains("<脱敏>"))
+    }
+
+    @Test
+    fun `百度网盘的 BDUSS 与 STOKEN 也要脱敏`() {
+        val text = """{"BDUSS":"bduss-secret","STOKEN":"stoken-secret"}"""
+        val redacted = AppLog.redact(text)
+
+        listOf("bduss-secret", "stoken-secret").forEach { assertFalse(it, redacted.contains(it)) }
+        assertTrue(redacted.contains("<脱敏>"))
+    }
+
+    @Test
+    fun `WorkBuddy 令牌与账号标识也要脱敏`() {
+        val text =
+            """{"accessToken":"wb-access-secret","refreshToken":"wb-refresh-secret","uid":"wb-uid-9","enterpriseId":"wb-ent-7","state":"wb-state-1"}"""
+        val redacted = AppLog.redact(text)
+
+        listOf("wb-access-secret", "wb-refresh-secret", "wb-uid-9", "wb-ent-7", "wb-state-1")
+            .forEach { assertFalse(it, redacted.contains(it)) }
+        assertTrue(redacted.contains("<脱敏>"))
+    }
+
+    @Test
+    fun `WorkBuddy 授权轮询 query 里的 state 被替换`() {
+        val text = "https://www.codebuddy.cn/v2/plugin/auth/token?state=wb-state-1&platform=workbuddy"
+        val redacted = AppLog.redact(text)
+
+        assertFalse(redacted.contains("wb-state-1"))
+        assertTrue(redacted.contains("platform=workbuddy"))
+        assertTrue(redacted.contains("<脱敏>"))
+    }
+
+    @Test
     fun `短响应体原样保留但仍脱敏`() {
         val summary = AppLog.summarizeBody("""{"pkey":"secret","status":"ok"}""")
         assertFalse(summary.contains("secret"))

@@ -4,6 +4,7 @@ import android.content.Context
 import android.webkit.CookieManager
 import android.webkit.WebStorage
 import com.heybox.checkin.core.platform.bilibili.BilibiliClient
+import com.heybox.checkin.core.platform.baidupan.BaiduPanClient
 import com.heybox.checkin.core.platform.cloud189.Cloud189Client
 import com.heybox.checkin.core.platform.kuro.KuroClient
 import com.heybox.checkin.core.platform.kuro.KuroLoginResult
@@ -11,6 +12,7 @@ import com.heybox.checkin.core.platform.kuro.KuroSmsResult
 import com.heybox.checkin.core.platform.mihoyo.MihoyoClient
 import com.heybox.checkin.core.platform.mihoyo.MihoyoDevice
 import com.heybox.checkin.core.platform.netease.NeteaseClient
+import com.heybox.checkin.core.platform.qidian.QidianClient
 import com.heybox.checkin.core.platform.quark.QuarkAuth
 import com.heybox.checkin.core.platform.skland.SklandClient
 import com.heybox.checkin.core.platform.skland.SklandDevice
@@ -18,6 +20,7 @@ import com.heybox.checkin.core.platform.smzdm.SmzdmClient
 import com.heybox.checkin.core.platform.tieba.TiebaClient
 import com.heybox.checkin.core.platform.vivo.VivoClient
 import com.heybox.checkin.core.platform.weibo.WeiboClient
+import com.heybox.checkin.core.platform.workbuddy.WorkBuddyClient
 import com.heybox.checkin.core.platform.zaimanhua.ZaimanhuaClient
 import com.heybox.checkin.data.Platform
 import kotlinx.coroutines.Dispatchers
@@ -100,6 +103,18 @@ internal class PlatformAuthenticator(private val context: Context) {
         KuroClient(http).login(phone, code)
     }
 
+    /** WorkBuddy：申请一次插件授权，返回轮询用的 state 与 WebView 要打开的 authUrl。 */
+    suspend fun startWorkBuddyLogin(): WorkBuddyClient.LoginStart? = withContext(Dispatchers.IO) {
+        WorkBuddyClient(http).startLogin()
+    }
+
+    /** WorkBuddy：轮询授权结果；未授权返回 null，拿到 token 后用账号信息组装凭据。 */
+    suspend fun pollWorkBuddyLogin(state: String): PlatformAuth? = withContext(Dispatchers.IO) {
+        val client = WorkBuddyClient(http)
+        val token = client.pollLogin(state) ?: return@withContext null
+        client.finishLogin(state, token)
+    }
+
     /**
      * 手机号登录用的网页。
      *
@@ -138,6 +153,13 @@ internal class PlatformAuthenticator(private val context: Context) {
                 "&response_type=code&redirect_uri=https%3A%2F%2Fbbs.vivo.com.cn%2Fnewbbs%2F"
         // 再漫画：手机版登录页，账号密码 / 手机验证码都在这里完成
         Platform.ZAIMANHUA -> "https://m.zaimanhua.com/pages/user/user-login"
+        // 起点没有可用的网页签到入口，登录走专属的「粘贴四项凭据」页；这里只作占位
+        Platform.QIDIAN -> "https://passport.qidian.com/"
+        // 百度网盘和贴吧共用百度账号：同一个 wappass 登录页，只是登录后跳回网盘
+        Platform.BAIDUPAN ->
+            "https://wappass.baidu.com/passport/?login&u=https%3A%2F%2Fpan.baidu.com%2F"
+        // WorkBuddy 走专属的插件授权页（state 由 startWorkBuddyLogin 现申请），这里只作占位
+        Platform.WORKBUDDY -> "https://www.codebuddy.cn/login?platform=workbuddy"
     }
 
     /** 网页登录会把凭据写在主域或登录域上，两处都要查。 */
@@ -169,6 +191,16 @@ internal class PlatformAuthenticator(private val context: Context) {
             "https://i.zaimanhua.com/",
             "https://www.zaimanhua.com/",
         )
+        // 起点的凭据来自 App 抓包，不经过浏览器 Cookie
+        Platform.QIDIAN -> emptyList()
+        // 百度网盘和贴吧一样：登录域、主域都可能写 Cookie，凭据必须从 pan.baidu.com 读
+        Platform.BAIDUPAN -> listOf(
+            "https://pan.baidu.com/",
+            "https://wappass.baidu.com/",
+            "https://passport.baidu.com/",
+        )
+        // WorkBuddy 的凭据来自插件授权轮询，不在浏览器 Cookie 里
+        Platform.WORKBUDDY -> emptyList()
     }
 
     /**
@@ -223,6 +255,14 @@ internal class PlatformAuthenticator(private val context: Context) {
                         ?: it["token"]?.takeIf(String::isNotBlank)
                 }
                 .firstOrNull()
+            // 起点的凭据不在浏览器 Cookie 里，见专属登录页
+            Platform.QIDIAN -> null
+            // 百度网盘的登录态和贴吧同源，都是 BDUSS；登录跳转期间可能只落在登录域，几个域都找一遍
+            Platform.BAIDUPAN -> (sequenceOf(main) + others.asSequence())
+                .mapNotNull { it["BDUSS"]?.takeIf(String::isNotBlank) }
+                .firstOrNull()
+            // WorkBuddy 的凭据来自插件授权轮询，不在浏览器 Cookie 里
+            Platform.WORKBUDDY -> null
         } ?: return null
 
         val cookies = linkedMapOf<String, String>()
@@ -353,6 +393,30 @@ internal class PlatformAuthenticator(private val context: Context) {
                         displayName = it.name,
                     )
                 }
+                // 起点：QDInfo/SDKSign 解密校验通过后再用主页面确认账号
+                Platform.QIDIAN -> QidianClient(http).profile(cookies)?.let {
+                    PlatformAuth(
+                        cookies = cookies.filterValues { value -> value.isNotBlank() },
+                        accountId = it.uid,
+                        displayName = it.name,
+                    )
+                }
+                // 百度网盘：BDUSS 就是登录态，账号 id 用哈希；昵称顺带查一次
+                Platform.BAIDUPAN -> {
+                    val hash = cookies["BDUSS"]?.takeIf { it.isNotBlank() }
+                        ?.let { hashAccount(it) }
+                        ?: return@withContext null
+                    val name = runCatching { BaiduPanClient(http).profile(cookies) }.getOrNull()?.name
+                    PlatformAuth(cookies, hash, name)
+                }
+                // WorkBuddy：凭据是插件授权换来的令牌，uid 与昵称在本地 map / JWT 里
+                Platform.WORKBUDDY -> WorkBuddyClient(http).profile(cookies)?.let {
+                    PlatformAuth(
+                        cookies = cookies.filterValues { value -> value.isNotBlank() },
+                        accountId = it.uid,
+                        displayName = it.name,
+                    )
+                }
             }
         }
 
@@ -376,6 +440,9 @@ internal class PlatformAuthenticator(private val context: Context) {
                     Platform.QUARK -> cookies[QuarkAuth.KEY_NICKNAME]?.takeIf { it.isNotBlank() }
                     Platform.VIVO -> VivoClient(http).profile(cookies)?.name
                     Platform.ZAIMANHUA -> ZaimanhuaClient(http).profile(cookies)?.name
+                    Platform.QIDIAN -> QidianClient(http).profile(cookies)?.name
+                    Platform.BAIDUPAN -> BaiduPanClient(http).profile(cookies)?.name
+                    Platform.WORKBUDDY -> WorkBuddyClient(http).profile(cookies)?.name
                 }
             }.getOrNull()
         }
@@ -397,6 +464,9 @@ internal class PlatformAuthenticator(private val context: Context) {
         // 夸克的 uid 就是网盘账号 id，不是敏感凭据，可以直接当账号标识
         Platform.QUARK -> cookies[QuarkAuth.KEY_UID]?.takeIf { it.isNotBlank() }
         Platform.ZAIMANHUA -> ZaimanhuaClient(http).loginInfo(cookies)?.uid
+        // 百度网盘和贴吧共用百度账号：不能拿 BDUSS 明文当 id，存哈希
+        Platform.BAIDUPAN -> cookies["BDUSS"]?.takeIf { it.isNotBlank() }?.let { hashAccount(it) }
+        Platform.WORKBUDDY -> WorkBuddyClient.uidOf(cookies)
         else -> null
     }
 

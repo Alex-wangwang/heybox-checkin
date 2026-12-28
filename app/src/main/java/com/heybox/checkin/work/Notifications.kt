@@ -58,7 +58,7 @@ object Notifications {
      */
     internal const val SERVICE_ID = 10
     internal const val RESULT_ID = 11
-    /** 版本更新提醒固定一条：必须在账号段（11 ~ 136）之外。 */
+    /** 版本更新提醒固定一条：必须在账号段（11 ~ 176）之外。 */
     internal const val UPDATE_ALERT_ID = 400
     /** 登录态提醒的编号段：不能和结果通知撞，否则会覆盖当天的签到结果。 */
     internal const val SESSION_ID = 13
@@ -73,7 +73,7 @@ object Notifications {
      *
      * requestCode 撞了，两个 Intent 会被系统当成同一个（组件、action 都一样），
      * 后建的把前面的 extras 盖掉：「重新登录」会弹成更新页。
-     * 账号段是 43 ~ 166，固定的那几条要避开。
+     * 账号段是 43 ~ 206，固定的那几条要避开。
      */
     internal const val LOGIN_REQUEST = 43
     /** 版本更新提醒固定一条：在账号段之外。 */

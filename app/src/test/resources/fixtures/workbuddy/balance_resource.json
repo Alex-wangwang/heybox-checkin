@@ -1,0 +1,1 @@
+{"code":0,"msg":"OK","requestId":"req-test-16","data":{"Response":{"Data":{"Accounts":[{"CapacityRemainPrecise":400.5,"CycleCapacityRemainPrecise":300.2,"CycleCapacitySizePrecise":500},{"CapacityRemainPrecise":100,"CycleCapacitySizePrecise":0,"CycleCapacityRemainPrecise":null}]}}}}

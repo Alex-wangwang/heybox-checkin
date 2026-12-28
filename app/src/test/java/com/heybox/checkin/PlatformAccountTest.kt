@@ -81,7 +81,7 @@ class PlatformAccountTest {
         assertTrue("bh3" in mihoyo.games)
         assertTrue("hyg" in mihoyo.games)
         assertTrue(!mihoyo.bbsSign)
-        assertEquals(5, mihoyo.version)
+        assertEquals(6, mihoyo.version)
 
         // 库街区以前只有鸣潮；升级后补成鸣潮 + 战双
         val kuro = PlatformOptions.fromJson(
@@ -94,7 +94,7 @@ class PlatformAccountTest {
         val migrated = custom.migratedFor(Platform.MIHOYO)
         assertTrue("bh3" !in migrated.games)
         assertTrue(!migrated.bbsSign)
-        assertEquals(5, migrated.version)
+        assertEquals(6, migrated.version)
     }
 
     @Test
@@ -115,7 +115,7 @@ class PlatformAccountTest {
         val on = PlatformOptions(bbsSign = true)
         val parsed = PlatformOptions.fromJson(on.toJson().toString())
         assertTrue(parsed.bbsSign)
-        assertEquals(5, parsed.version)
+        assertEquals(6, parsed.version)
         // v3 里用户主动打开后，再次读取不会被迁移覆盖
         assertTrue(parsed.migratedFor(Platform.MIHOYO).bbsSign)
     }

@@ -159,6 +159,10 @@ dependencies {
     implementation("androidx.core:core-ktx:1.19.1")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.11.1")
     implementation("androidx.activity:activity-compose:1.13.0")
+    // WorkBuddy 登录页要在 WebView 里以「电脑版」身份渲染：
+    // 页面读的是 navigator.userAgentData.mobile，而它在 WebView 里恒为 true，
+    // 只有在文档开始前注入脚本才改得动（WebViewCompat.addDocumentStartJavaScript）。
+    implementation("androidx.webkit:webkit:1.12.1")
     // Baseline Profile 的安装器：Android 12 以下也会在首次启动后应用 profile
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")
     baselineProfile(project(":baselineprofile"))

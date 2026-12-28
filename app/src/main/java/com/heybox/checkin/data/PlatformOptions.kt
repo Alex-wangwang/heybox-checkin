@@ -19,10 +19,11 @@ internal val KNOWN_GAMES = MIHOYO_GAMES + SKLAND_GAMES + KURO_GAMES
  * v2 加了崩坏3与战双；
  * v3 加了米游社社区打卡（酒馆），默认关；
  * v4 加了网易云的登录态续期（默认开）与黑胶乐签（默认关）；
- * v5 加了米游社的星布谷地。
+ * v5 加了米游社的星布谷地；
+ * v6 加了 WorkBuddy 的成长中心领奖（默认开）。
  * 旧配置在 [migratedFor] 里按版本分段补一次，补完带当前版本，用户关掉也不会再被打开。
  */
-internal const val PLATFORM_OPTIONS_VERSION = 5
+internal const val PLATFORM_OPTIONS_VERSION = 6
 
 /**
  * 新平台的账号级选项。默认值按「保守」来：B 站分享关，贴吧最多签 30 个吧。
@@ -42,6 +43,13 @@ data class PlatformOptions(
     val autoRenew: Boolean = true,
     /** 网易云：黑胶乐签每日打卡（会员领成长值）。默认关，由用户自己开。 */
     val vipSign: Boolean = false,
+    /**
+     * WorkBuddy：成长中心领奖。
+     *
+     * 默认开：这是 WorkBuddy 平台的主要收益来源（成长任务、礼包、补登、兑换、盲盒）。
+     * 关掉后只做每日签到。
+     */
+    val growth: Boolean = true,
     val version: Int = PLATFORM_OPTIONS_VERSION,
 ) {
     fun toJson(): org.json.JSONObject = org.json.JSONObject().apply {
@@ -54,6 +62,7 @@ data class PlatformOptions(
         put("bbs_sign", bbsSign)
         put("auto_renew", autoRenew)
         put("vip_sign", vipSign)
+        put("growth", growth)
         put("v", version)
     }
 
@@ -88,6 +97,10 @@ data class PlatformOptions(
                 else -> next
             }
         }
+        if (next.version < 6) {
+            // v6 新增：WorkBuddy 成长中心领奖，默认开
+            next = next.copy(growth = true)
+        }
         return next.copy(version = PLATFORM_OPTIONS_VERSION)
     }
 
@@ -98,7 +111,8 @@ data class PlatformOptions(
             // 这些平台没有账号级选项
             Platform.HEYBOX, Platform.NETEASE, Platform.SONKWO, Platform.WEIBO,
             Platform.CLOUD189, Platform.SMZDM, Platform.QUARK, Platform.VIVO,
-            Platform.ZAIMANHUA -> PlatformOptions()
+            Platform.ZAIMANHUA, Platform.QIDIAN, Platform.BAIDUPAN,
+            Platform.WORKBUDDY -> PlatformOptions()
             Platform.MIHOYO -> PlatformOptions(games = MIHOYO_GAMES)
             Platform.SKLAND -> PlatformOptions(games = SKLAND_GAMES)
             Platform.KURO -> PlatformOptions(games = KURO_GAMES)
@@ -126,6 +140,7 @@ data class PlatformOptions(
                     bbsSign = json.optBoolean("bbs_sign", false),
                     autoRenew = json.optBoolean("auto_renew", true),
                     vipSign = json.optBoolean("vip_sign", false),
+                    growth = json.optBoolean("growth", true),
                     // 旧配置没有 v 字段，按 v1 处理
                     version = json.optInt("v", 1),
                 )

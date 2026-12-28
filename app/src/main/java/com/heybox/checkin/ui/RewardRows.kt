@@ -79,6 +79,12 @@ internal object RewardRows {
             Platform.VIVO -> if (rows.isEmpty()) note() else detail() + tail()
             // 再漫画同样：首行是「签到成功 · 积分 +N · 连签 N 天」
             Platform.ZAIMANHUA -> if (rows.isEmpty()) note() else detail() + tail()
+            // 起点读书：首行是「签到成功 · 连签 N 天 · 本周 X/7 天」
+            Platform.QIDIAN -> if (rows.isEmpty()) note() else detail() + tail()
+            // 百度网盘：首行是「签到成功 · 成长值 +N · 连签 N 天 · 积分 N」
+            Platform.BAIDUPAN -> if (rows.isEmpty()) note() else detail() + tail()
+            // WorkBuddy：首行是「签到成功 · +N 积分 · 连签 N 天」，明细重复
+            Platform.WORKBUDDY -> if (rows.isEmpty()) note() else detail() + tail()
         }
     }
 
@@ -152,6 +158,22 @@ internal object RewardRows {
             }
             Platform.ZAIMANHUA -> {
                 rewards["points"]?.let { out += "积分 +$it" }
+                rewards["days"]?.let { out += "连签 $it 天" }
+            }
+            Platform.QIDIAN -> {
+                rewards["days"]?.let { out += "连签 $it 天" }
+                rewards["week"]?.let { out += "本周签到 $it/7 天" }
+                rewards["fragments"]?.let { out += "章节卡碎片余额 $it" }
+            }
+            Platform.BAIDUPAN -> {
+                rewards["growth"]?.let { out += "成长值 +$it" }
+                rewards["days"]?.let { out += "连签 $it 天" }
+                rewards["points"]?.let { out += "积分余额 $it" }
+            }
+            Platform.WORKBUDDY -> {
+                rewards["credit"]?.let { out += "积分 +$it" }
+                rewards["growth"]?.let { out += "成长中心 +$it" }
+                rewards["energy"]?.let { out += "能量 +$it" }
                 rewards["days"]?.let { out += "连签 $it 天" }
             }
         }

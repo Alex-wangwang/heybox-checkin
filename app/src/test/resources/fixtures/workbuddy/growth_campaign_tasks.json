@@ -1,0 +1,1 @@
+{"code":0,"msg":"OK","data":{"tasks":[{"task_code":"Campaign_Task_1","title":"活动任务一","target_count":1,"reward_credit":60}],"progress":[{"task_code":"Campaign_Task_1","progress":1,"completed_at":"2026-12-28 10:00:00"}]}}

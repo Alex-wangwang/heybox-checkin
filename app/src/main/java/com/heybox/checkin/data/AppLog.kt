@@ -252,12 +252,18 @@ object AppLog {
         "refresh_token", "sessionid", "cookieid", "openid", "bbs-csrf-token",
         // 再漫画：网页登录 Cookie（内含 Bearer token）与账号密码
         "lginfo", "addinfo", "passwd", "username",
+        // 起点读书：App 抓包得到的签名与登录 Cookie
+        "qdinfo", "sdksign", "ywkey", "ywguid",
+        // 百度网盘：BDUSS 是长期登录凭据（贴吧同源）
+        "bduss",
+        // WorkBuddy：OAuth/插件授权轮询带的令牌与 state
+        "access_token", "refresh_token", "x-refresh-token", "state",
     )
 
     private val SECRET_JSON_KEYS = listOf(
         "pkey", "x_pkey", "heybox_id", "x_heybox_id", "x_xhh_tokenid",
         // userid 就是账号 id：小黑盒的 userid 与 heybox_id 相同
-        "userid", "user_id",
+        "userid", "user_id", "uid",
         "token", "token_id", "tokenid", "hkey", "nonce", "imei", "device_id",
         "phone", "phone_num", "mobile", "code", "password",
         // 米游社的社区票据 / 扫码票据
@@ -281,6 +287,10 @@ object AppLog {
         "sessionid", "cookieid", "openid", "bbs-csrf-token",
         // 再漫画：网页登录 Cookie 与账号密码
         "lginfo", "addinfo", "passwd", "username",
+        // 起点读书：QDInfo/SDKSign 与登录 Cookie
+        "qdinfo", "sdksign", "ywkey", "ywguid",
+        // WorkBuddy：插件授权下发的令牌、账号标识与企业租户
+        "enterpriseId", "enterprise_id", "tenantId", "tenant_id", "state",
     )
 
     /** 这些键在接口里可能是纯数字，字符串正则盖不住。 */
