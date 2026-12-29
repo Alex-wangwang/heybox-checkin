@@ -1,0 +1,25 @@
+{
+  "code": 200,
+  "message": "success",
+  "data": {
+    "signInDayNum": 7,
+    "cumulativeAwards": [
+      {
+        "awardId": "AWARD-7",
+        "signDayNum": 7
+      },
+      {
+        "awardId": "AWARD-14",
+        "signDayNum": 14
+      },
+      {
+        "awardId": "AWARD-21",
+        "signDayNum": 21
+      },
+      {
+        "awardId": "AWARD-28",
+        "signDayNum": 28
+      }
+    ]
+  }
+}

@@ -812,11 +812,40 @@ internal fun PlatformIcon(
                         StrokeCap.Round,
                     )
                 }
+                // OPPO商城：购物袋（袋身 + 提手）
+                Platform.OPPO -> {
+                    drawRoundRect(
+                        color = tint,
+                        topLeft = Offset(w * 0.14f, w * 0.32f),
+                        size = Size(w * 0.72f, w * 0.56f),
+                        cornerRadius = CornerRadius(w * 0.10f),
+                        style = stroke,
+                    )
+                    val handle = Path().apply {
+                        moveTo(w * 0.34f, w * 0.32f)
+                        quadraticBezierTo(w * 0.34f, w * 0.12f, w * 0.50f, w * 0.12f)
+                        quadraticBezierTo(w * 0.66f, w * 0.12f, w * 0.66f, w * 0.32f)
+                    }
+                    drawPath(handle, tint, style = stroke)
+                    drawLine(
+                        tint,
+                        Offset(w * 0.38f, w * 0.46f),
+                        Offset(w * 0.38f, w * 0.78f),
+                        stroke.width,
+                        StrokeCap.Round,
+                    )
+                    drawLine(
+                        tint,
+                        Offset(w * 0.62f, w * 0.46f),
+                        Offset(w * 0.62f, w * 0.78f),
+                        stroke.width,
+                        StrokeCap.Round,
+                    )
+                }
             }
         }
     }
 }
-
 /** 平台自己的识别色。小黑盒用强调色，另外两个用能分清又不刺眼的颜色。 */
 @Composable
 internal fun Platform.tint(): Color = when (this) {
@@ -837,6 +866,7 @@ internal fun Platform.tint(): Color = when (this) {
     Platform.QIDIAN -> Color(0xFFD25858)
     Platform.BAIDUPAN -> Color(0xFF4A8CF0)
     Platform.WORKBUDDY -> Color(0xFF2FA8A0)
+    Platform.OPPO -> Color(0xFF2E9E5B)
 }
 
 /**

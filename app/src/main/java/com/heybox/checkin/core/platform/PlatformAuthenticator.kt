@@ -12,6 +12,7 @@ import com.heybox.checkin.core.platform.kuro.KuroSmsResult
 import com.heybox.checkin.core.platform.mihoyo.MihoyoClient
 import com.heybox.checkin.core.platform.mihoyo.MihoyoDevice
 import com.heybox.checkin.core.platform.netease.NeteaseClient
+import com.heybox.checkin.core.platform.oppo.OppoClient
 import com.heybox.checkin.core.platform.qidian.QidianClient
 import com.heybox.checkin.core.platform.quark.QuarkAuth
 import com.heybox.checkin.core.platform.skland.SklandClient
@@ -160,6 +161,11 @@ internal class PlatformAuthenticator(private val context: Context) {
             "https://wappass.baidu.com/passport/?login&u=https%3A%2F%2Fpan.baidu.com%2F"
         // WorkBuddy 走专属的插件授权页（state 由 startWorkBuddyLogin 现申请），这里只作占位
         Platform.WORKBUDDY -> "https://www.codebuddy.cn/login?platform=workbuddy"
+        // OPPO 商城：欢太账号登录页。callback 必须指回积分商城页，登录成功后
+        // 商城会借这一跳把会话 Cookie 落到 hd.opposhop.cn / msec.opposhop.cn 上
+        Platform.OPPO ->
+            "https://id.oppo.com/v3/auth/login?callback=" +
+                "https%3A%2F%2Fhd.opposhop.cn%2Fbp%2Fb371ce270f7509f0"
     }
 
     /** 网页登录会把凭据写在主域或登录域上，两处都要查。 */
@@ -201,6 +207,12 @@ internal class PlatformAuthenticator(private val context: Context) {
         )
         // WorkBuddy 的凭据来自插件授权轮询，不在浏览器 Cookie 里
         Platform.WORKBUDDY -> emptyList()
+        // OPPO 商城：登录域写登录票据，商城域 / 会员域写业务会话，三处都要读
+        Platform.OPPO -> listOf(
+            "https://hd.opposhop.cn/",
+            "https://id.oppo.com/",
+            "https://msec.opposhop.cn/",
+        )
     }
 
     /**
@@ -261,6 +273,17 @@ internal class PlatformAuthenticator(private val context: Context) {
             Platform.BAIDUPAN -> (sequenceOf(main) + others.asSequence())
                 .mapNotNull { it["BDUSS"]?.takeIf(String::isNotBlank) }
                 .firstOrNull()
+            // OPPO 商城的会话 Cookie 名没公开核实过，不能拿某一把当账号 id：
+            // 用主域 Cookie 集合的指纹判断「登录页是否已经变化」，真正的账号由 resolve() 查。
+            // 只认 hd.opposhop.cn 上的 Cookie——id.oppo.com 未登录时也会下发匿名 Cookie，
+            // 拿它当登录态会在登录页刚打开就误弹「还没读到账号」。
+            Platform.OPPO -> if (main.isEmpty()) {
+                null
+            } else {
+                main.entries.sortedBy { it.key }
+                    .joinToString(";") { "${it.key}=${it.value}" }
+                    .let { hashAccount(it) }
+            }
             // WorkBuddy 的凭据来自插件授权轮询，不在浏览器 Cookie 里
             Platform.WORKBUDDY -> null
         } ?: return null
@@ -417,6 +440,14 @@ internal class PlatformAuthenticator(private val context: Context) {
                         displayName = it.name,
                     )
                 }
+                // OPPO 商城：isLogin 通过后再查 member/check 拿会员名与账号 id
+                Platform.OPPO -> OppoClient(http).profile(cookies)?.let {
+                    PlatformAuth(
+                        cookies = cookies.filterValues { value -> value.isNotBlank() },
+                        accountId = it.uid,
+                        displayName = it.name,
+                    )
+                }
             }
         }
 
@@ -443,6 +474,7 @@ internal class PlatformAuthenticator(private val context: Context) {
                     Platform.QIDIAN -> QidianClient(http).profile(cookies)?.name
                     Platform.BAIDUPAN -> BaiduPanClient(http).profile(cookies)?.name
                     Platform.WORKBUDDY -> WorkBuddyClient(http).profile(cookies)?.name
+                    Platform.OPPO -> OppoClient(http).profile(cookies)?.name
                 }
             }.getOrNull()
         }

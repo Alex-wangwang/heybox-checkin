@@ -1,0 +1,23 @@
+{
+  "code": 200,
+  "data": [
+    {
+      "id": 1310,
+      "title": "福利专区",
+      "details": [
+        {
+          "id": 63960,
+          "title": "积分商城",
+          "link": "https://hd.opposhop.cn/bp/b371ce270f7509f0?uc=qiandao&messageListId=13&nightModelEnable=true&us=minishouye&um=fulizhuanqu",
+          "status": true
+        },
+        {
+          "id": 63961,
+          "title": "积分换好礼",
+          "link": "https://hd.opposhop.cn/bp/0000000000000000",
+          "status": true
+        }
+      ]
+    }
+  ]
+}

@@ -14,6 +14,7 @@ import com.heybox.checkin.core.platform.kuro.KuroClient
 import com.heybox.checkin.core.platform.mihoyo.MihoyoClient
 import com.heybox.checkin.core.platform.mihoyo.MihoyoDevice
 import com.heybox.checkin.core.platform.netease.NeteaseClient
+import com.heybox.checkin.core.platform.oppo.OppoClient
 import com.heybox.checkin.core.platform.qidian.QidianClient
 import com.heybox.checkin.core.platform.quark.QuarkClient
 import com.heybox.checkin.core.platform.skland.SklandClient
@@ -97,6 +98,7 @@ internal object Platforms {
                 Platform.ZAIMANHUA -> ZaimanhuaClient(http).runDaily(cookies, options, onStage)
                 Platform.QIDIAN -> QidianClient(http).runDaily(cookies, options, onStage)
                 Platform.WORKBUDDY -> WorkBuddyClient(http).runDaily(cookies, options, onStage)
+                Platform.OPPO -> OppoClient(http).runDaily(cookies, options, onStage)
                 Platform.HEYBOX -> PlatformRunResult.failure(
                     "小黑盒不走平台通道",
                     FailureKind.OTHER,
@@ -200,6 +202,7 @@ internal object Platforms {
                 Platform.ZAIMANHUA -> ZaimanhuaClient(http).probeSession(cookies)
                 Platform.QIDIAN -> QidianClient(http).probeSession(cookies)
                 Platform.WORKBUDDY -> WorkBuddyClient(http).probeSession(cookies)
+                Platform.OPPO -> OppoClient(http).probeSession(cookies)
                 // 小黑盒不走平台通道，凭据在 SessionStore 里，由 SessionHealth 单独探测
                 Platform.HEYBOX -> SessionProbeResult.Unsupported
             }

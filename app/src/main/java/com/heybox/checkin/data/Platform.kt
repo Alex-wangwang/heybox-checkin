@@ -28,6 +28,7 @@ enum class Platform(val id: String, val label: String) {
     QIDIAN("qidian", "起点读书"),
     BAIDUPAN("baidupan", "百度网盘"),
     WORKBUDDY("workbuddy", "WorkBuddy"),
+    OPPO("oppo", "OPPO商城"),
     ;
 
     companion object {

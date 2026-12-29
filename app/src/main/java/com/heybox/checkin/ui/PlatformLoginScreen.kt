@@ -1291,7 +1291,7 @@ private fun WebLoginPane(
             if (resolved == null &&
                 (platform == Platform.NETEASE || platform == Platform.WEIBO ||
                     platform == Platform.SMZDM || platform == Platform.VIVO ||
-                    platform == Platform.ZAIMANHUA)
+                    platform == Platform.ZAIMANHUA || platform == Platform.OPPO)
             ) {
                 verifying = false
                 finished = false
@@ -1300,6 +1300,7 @@ private fun WebLoginPane(
                     Platform.SMZDM -> "还没读到什么值得买账号，确认已登录且网络正常后重试"
                     Platform.VIVO -> "还没读到 vivo社区 账号，确认已登录且网络正常后重试"
                     Platform.ZAIMANHUA -> "还没读到再漫画登录态，确认已登录且网络正常后重试"
+                    Platform.OPPO -> "还没读到 OPPO商城 账号，确认已登录且网络正常后重试"
                     else -> "登录成功但读取账号失败，稍等再点「我已登录」"
                 }
                 return@launch
@@ -1355,13 +1356,18 @@ private fun WebLoginPane(
                     Platform.NETEASE, Platform.MIHOYO, Platform.WEIBO -> UA_MOBILE_CHROME
                     // vivo 账号登录页在手机宽度下会把「请阅读并同意以下条款」弹窗排到屏幕外，
                     // 换成电脑版 UA：页面给的是完整的一屏布局，缩到屏幕里也能看清、双指还能放大。
-                    Platform.VIVO -> UA_DESKTOP_CHROME
+                    // OPPO 商城同理：手机版只给密码登录，电脑版才有完整的登录方式。
+                    Platform.VIVO, Platform.OPPO -> UA_DESKTOP_CHROME
                     else -> null
                 },
-                // vivo 走电脑版布局：宽视口 + 概览模式，整页按宽度缩放到屏幕内
-                overviewMode = platform == Platform.VIVO,
-                // vivo 页面内容多，给用户留一个可以随手放大缩小的按钮
-                zoomControls = platform == Platform.VIVO,
+                // vivo / OPPO 走电脑版布局：宽视口 + 概览模式，整页按宽度缩放到屏幕内
+                overviewMode = platform == Platform.VIVO || platform == Platform.OPPO,
+                // 页面内容多，给用户留一个可以随手放大缩小的按钮
+                zoomControls = platform == Platform.VIVO || platform == Platform.OPPO,
+                // OPPO 商城登录页是响应式的，只换 UA 仍按视口宽度出手机版：
+                // 把视口钉成桌面宽度，并在页面脚本前改掉 navigator.userAgentData.mobile
+                desktopViewportWidth = if (platform == Platform.OPPO) 1200 else null,
+                desktopUserAgentData = platform == Platform.OPPO,
                 modifier = Modifier.fillMaxSize(),
             )
             if (verifying) {
@@ -1440,6 +1446,7 @@ private fun WebLoginPane(
                         Platform.SMZDM -> "sess"
                         Platform.VIVO -> "refresh_token"
                         Platform.ZAIMANHUA -> "lginfo、addinfo 或 token"
+                        Platform.OPPO -> "opposhop.cn 域名下的登录 Cookie（整段复制即可）"
                         else -> "SESSDATA 和 DedeUserID"
                     } + " 就行。" +
                     if (platform == Platform.NETEASE) "\nMUSIC_U 是 HttpOnly，要从请求头里复制。" else "",
@@ -1461,6 +1468,7 @@ private fun WebLoginPane(
                             Platform.SMZDM -> "sess=...; smzdm_id=..."
                             Platform.VIVO -> "refresh_token=...; BBS-CSRF-TOKEN=..."
                             Platform.ZAIMANHUA -> "lginfo=...; addinfo=...; token=..."
+                            Platform.OPPO -> "source_type=504; s_channel=h5_m; ..."
                             else -> "SESSDATA=...; bili_jct=...; DedeUserID=..."
                         },
                         style = NumberTiny,
@@ -1508,6 +1516,7 @@ private fun WebLoginPane(
                         Platform.ZAIMANHUA -> cookies.containsKey("lginfo") ||
                             cookies.containsKey("addinfo") ||
                             cookies.containsKey("token")
+                        Platform.OPPO -> cookies.isNotEmpty()
                         else -> cookies.containsKey("SESSDATA") && cookies.containsKey("DedeUserID")
                     }
                     if (!ok) {
@@ -1516,7 +1525,8 @@ private fun WebLoginPane(
                         platform == Platform.WEIBO ||
                         platform == Platform.SMZDM ||
                         platform == Platform.VIVO ||
-                        platform == Platform.ZAIMANHUA
+                        platform == Platform.ZAIMANHUA ||
+                        platform == Platform.OPPO
                     ) {
                         // MUSIC_U / SUB / sess / vivo / 再漫画的会话 Cookie 不能当账号 id：先查账号信息，再交给上层落库
                         scope.launch {
@@ -1654,7 +1664,13 @@ private fun LoginWebView(
                         WebViewCompat.addDocumentStartJavaScript(
                             view,
                             DESKTOP_USER_AGENT_JS,
-                            setOf("https://www.codebuddy.cn", "https://codebuddy.cn"),
+                            setOf(
+                                "https://www.codebuddy.cn",
+                                "https://codebuddy.cn",
+                                "https://id.oppo.com",
+                                "https://hd.opposhop.cn",
+                                "https://msec.opposhop.cn",
+                            ),
                         )
                     }
                 }

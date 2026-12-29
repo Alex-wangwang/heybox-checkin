@@ -395,6 +395,15 @@ private fun previewAccountEntries(): List<AccountEntry> = listOf(
         hasCredentials = true,
     ),
     AccountEntry(
+        ref = AccountRef(Platform.OPPO, 0),
+        label = "商城用户",
+        platform = Platform.OPPO,
+        slot = 0,
+        expired = false,
+        paused = false,
+        hasCredentials = true,
+    ),
+    AccountEntry(
         ref = AccountRef(Platform.HEYBOX, 1),
         label = "备用号",
         platform = Platform.HEYBOX,
@@ -600,6 +609,10 @@ private fun platformPreview(
             )
             summary = "WorkBuddy 签到成功 · +100 积分 · 连签 3 天 · 成长 +180 积分 · 积分余额 531"
         }
+        Platform.OPPO -> {
+            rewards = mapOf("signed" to 1L, "points" to 5L, "days" to 12L)
+            summary = "OPPO商城 签到成功 · +5 积分 · 累计 12 天 · 积分余额 268"
+        }
     }
     return (40 downTo 0).map { daysAgo ->
         if (missed && daysAgo <= 2) {
@@ -634,6 +647,7 @@ private fun platformPreview(
                     Platform.QIDIAN -> 2_000L + (40 - daysAgo) * 2L
                     Platform.BAIDUPAN -> 1_200L + (40 - daysAgo) * 10L
                     Platform.WORKBUDDY -> 400L + (40 - daysAgo) * 4L
+                    Platform.OPPO -> 200L + (40 - daysAgo) * 2L
                     else -> null
                 },
             )
@@ -682,7 +696,7 @@ private fun previewInboxMessages(): List<InboxMessage> {
         InboxMessage(
             id = "preview-disclaimer",
             title = "使用声明与免责声明",
-            body = "一、身份\n盒签是非官方客户端，与小黑盒、哔哩哔哩、百度贴吧、网易云音乐、米哈游、鹰角网络、库洛游戏、杉果、微博、中国电信、什么值得买、夸克网盘、vivo 社区、再漫画、起点读书均无任何关联、合作或授权。名称与图标仅为说明用途，不代表官方认可。\n\n" +
+            body = "一、身份\n盒签是非官方客户端，与小黑盒、哔哩哔哩、百度贴吧、网易云音乐、米哈游、鹰角网络、库洛游戏、杉果、微博、中国电信、什么值得买、夸克网盘、vivo 社区、再漫画、起点读书、百度网盘、WorkBuddy、OPPO 商城均无任何关联、合作或授权。名称与图标仅为说明用途，不代表官方认可。\n\n" +
                 "二、用途限制\n仅供个人学习与自用。请勿用于代签、售卖、批量养号等商业行为，也不要以任何形式对外分发修改版或收取费用。\n\n" +
                 "三、账号风险\n平台可能对自动化行为做风控。签到奖励异常、账号受限或封禁的风险由使用者自行承担；" +
                 "同一设备登录多个账号也可能被平台关联。使用前请自行评估平台协议与当地法规。\n\n" +

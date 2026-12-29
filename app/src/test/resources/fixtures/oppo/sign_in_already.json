@@ -1,0 +1,7 @@
+{
+  "code": 200,
+  "message": "今日已签到",
+  "data": {
+    "awardValue": 0
+  }
+}

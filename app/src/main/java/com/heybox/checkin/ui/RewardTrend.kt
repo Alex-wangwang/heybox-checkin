@@ -113,6 +113,9 @@ internal fun rewardTrend(platform: Platform, history: List<RunRecord>): RewardTr
     // WorkBuddy：积分余额折线；老记录没有余额就退回每日积分
     Platform.WORKBUDDY -> balanceTrend(history, "积分余额 · 近一年") { it.balance }
         ?: dailyTrend(history, 30, "每日积分") { it.rewards["credit"] }
+    // OPPO商城：积分余额折线；老记录没有余额就退回每日积分
+    Platform.OPPO -> balanceTrend(history, "积分余额 · 近一年") { it.balance }
+        ?: dailyTrend(history, 30, "每日积分") { it.rewards["points"] }
 }
 
 /** 余额走势：一条线，末点是现在的余额。 */

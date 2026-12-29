@@ -85,6 +85,8 @@ internal object RewardRows {
             Platform.BAIDUPAN -> if (rows.isEmpty()) note() else detail() + tail()
             // WorkBuddy：首行是「签到成功 · +N 积分 · 连签 N 天」，明细重复
             Platform.WORKBUDDY -> if (rows.isEmpty()) note() else detail() + tail()
+            // OPPO商城：首行是「签到成功 · +N 积分 · 累计 N 天」
+            Platform.OPPO -> if (rows.isEmpty()) note() else detail() + tail()
         }
     }
 
@@ -175,6 +177,10 @@ internal object RewardRows {
                 rewards["growth"]?.let { out += "成长中心 +$it" }
                 rewards["energy"]?.let { out += "能量 +$it" }
                 rewards["days"]?.let { out += "连签 $it 天" }
+            }
+            Platform.OPPO -> {
+                rewards["points"]?.let { out += "积分 +$it" }
+                rewards["days"]?.let { out += "累计 $it 天" }
             }
         }
         return out
