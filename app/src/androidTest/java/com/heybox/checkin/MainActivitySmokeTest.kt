@@ -1,6 +1,7 @@
 package com.heybox.checkin
 
 import android.content.Intent
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -176,6 +177,27 @@ class MainActivitySmokeTest {
     }
 
     @Test
+    fun fourK2Login() {
+        launch("preview_home" to true, "preview_platform" to "4k2")
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithText("登录4k2社区").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("我已登录").assertExists()
+        compose.onNodeWithText("粘贴 Cookie").performClick()
+        compose.mainClock.advanceTimeBy(500L)
+        compose.onNodeWithText("4k2.me 域名下的登录 Cookie", substring = true).assertExists()
+    }
+
+    @Test
+    fun 老司机论坛登录页有网页确认和导入入口() {
+        launch("preview_home" to true, "preview_platform" to "javbus")
+
+        compose.onNodeWithText("登录老司机论坛").assertExists()
+        compose.onNodeWithText("我已登录").assertExists()
+        compose.onNodeWithText("粘贴 Cookie").assertExists()
+    }
+
+    @Test
     fun 起点登录页有标题和凭据说明() {
         launch("preview_home" to true, "preview_platform" to "qidian")
 
@@ -257,8 +279,7 @@ class MainActivitySmokeTest {
      * 从今天页的账号卡进详情再返回，
      * 今天页必须原样留在那儿，不能把整页进场重播一遍。
      *
-     * 重播的表现是头部的汇总数字从 0 重新数起：那个 11 会变成 0，
-     * 页面上就只剩「今天已完成 11 个」这一个 11。
+     * 重播时头部汇总从 0 重新数起，页面上只剩折叠摘要里的完成数。
      * 这条护栏守的是「页面内容只能有一个调用点」那条规矩——
      * 调用点一变，这一层的组合会被拆掉重建，remember 全丢。
      */
@@ -266,9 +287,11 @@ class MainActivitySmokeTest {
     fun 从账号卡进详情再返回不重播整页进场() {
         launch("preview_home" to true, "preview_accounts" to true)
 
-        // 头部汇总 + 折叠摘要行各一个 11（数字跟着预览账号数走：15 个账号里 11 个已完成）
-        val nines = compose.onAllNodesWithText("11").fetchSemanticsNodes().size
-        assertTrue("今天的汇总数字没出来（预览数据变了？）", nines >= 2)
+        // 从折叠摘要获取当前完成数，不依赖预览账号的数量。
+        val done = compose.onNodeWithText("今天已完成").fetchSemanticsNode()
+            .config[SemanticsProperties.Text].single { it.text.toIntOrNull() != null }.text
+        val occurrences = compose.onAllNodesWithText(done).fetchSemanticsNodes().size
+        assertTrue("今天的汇总数字没出来", occurrences >= 2)
 
         // 点开账号卡 → 详情页从卡片矩形长出来
         // （点的是卡片里的名字：点击动作在卡片上，触摸落在文字上照样触发）
@@ -277,13 +300,13 @@ class MainActivitySmokeTest {
         compose.waitForIdle()
         compose.onNodeWithText("← 返回").assertExists()
 
-        // 返回：一路上两个 11 都得在，不许被重播重置
+        // 返回时头部和折叠摘要的数字都不能被重置。
         compose.onNodeWithText("← 返回").performClick()
         var lost = 0
         repeat(40) {
             compose.mainClock.advanceTimeBy(60L)
             compose.waitForIdle()
-            if (compose.onAllNodesWithText("11").fetchSemanticsNodes().size < nines) lost++
+            if (compose.onAllNodesWithText(done).fetchSemanticsNodes().size < occurrences) lost++
         }
         assertEquals("返回时今天页的整页进场被重播了", 0, lost)
     }

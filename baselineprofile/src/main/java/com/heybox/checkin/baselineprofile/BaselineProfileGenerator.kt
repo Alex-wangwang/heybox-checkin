@@ -31,7 +31,7 @@ class BaselineProfileGenerator {
             startActivityAndWait(
                 Intent(Intent.ACTION_MAIN).apply {
                     addCategory(Intent.CATEGORY_LAUNCHER)
-                    setClassName(PACKAGE, "$PACKAGE.ui.MainActivity")
+                    setClassName(PACKAGE, "com.heybox.checkin.ui.MainActivity")
                     putExtra("preview_home", true)
                     putExtra("preview_accounts", true)
                 },
@@ -52,6 +52,6 @@ class BaselineProfileGenerator {
     }
 
     private companion object {
-        const val PACKAGE = "com.heybox.checkin"
+        const val PACKAGE = "com.heybox.qm.debug"
     }
 }

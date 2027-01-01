@@ -17,6 +17,18 @@ import org.junit.Test
 
 class InboxTest {
 
+    @Test
+    fun `公告来源只读取自用 fork 的 personal 分支`() {
+        assertEquals(
+            listOf(
+                "https://api.github.com/repos/Alex-wangwang/heybox-checkin/contents/docs/inbox.json?ref=personal",
+                "https://cdn.jsdelivr.net/gh/Alex-wangwang/heybox-checkin@personal/docs/inbox.json",
+                "https://raw.githubusercontent.com/Alex-wangwang/heybox-checkin/personal/docs/inbox.json",
+            ),
+            InboxFeed.SOURCES,
+        )
+    }
+
     private val now = java.time.OffsetDateTime.parse("2026-12-01T12:00:00+08:00")
         .toInstant().toEpochMilli()
 

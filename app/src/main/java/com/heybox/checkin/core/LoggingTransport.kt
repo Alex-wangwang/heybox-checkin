@@ -25,7 +25,9 @@ internal class LoggingTransport(
         return try {
             val response = delegate.executeWithHeaders(request)
             val cost = System.currentTimeMillis() - started
-            val summary = if (path.startsWith("/account/getui/fix")) {
+            val summary = if (request.privateResponse) {
+                "个人页面（响应 ${response.body.length} 字，已省略）"
+            } else if (path.startsWith("/account/getui/fix")) {
                 shaderSummary(response.body)
             } else if (response.body.length > BRIEF_BODY_CHARS) {
                 // 有些接口回的东西特别大（B 站推荐流一页几十个视频、经验流水几十条）。
@@ -38,7 +40,12 @@ internal class LoggingTransport(
             response
         } catch (e: Exception) {
             val cost = System.currentTimeMillis() - started
-            AppLog.error(context, tag, "✕ $method $path $cost ms ${e.javaClass.simpleName}: ${e.message}", e)
+            if (request.privateResponse) {
+                val reason = (e as? HttpStatusException)?.let { "HTTP ${it.status}" } ?: e.javaClass.simpleName
+                AppLog.error(context, tag, "✕ $method $path $cost ms $reason")
+            } else {
+                AppLog.error(context, tag, "✕ $method $path $cost ms ${e.javaClass.simpleName}: ${e.message}", e)
+            }
             throw e
         }
     }

@@ -218,6 +218,36 @@ object AppLog {
      */
     internal fun redact(text: String): String {
         var result = text
+        // Discuz 签到页把 formhash 放在隐藏 input 中。按属性解析，保留 name 和其它结构，
+        // 同时兼容 value 在 name 前面、换行、单双引号以及无引号属性。
+        result = INPUT_TAG_PATTERN.replace(result) { input ->
+            val tag = input.value
+            val formhash = INPUT_ATTRIBUTE_PATTERN.findAll(tag).any { attribute ->
+                attribute.groupValues[2].equals("name", ignoreCase = true) &&
+                    attribute.groupValues[3].trim('"', '\'').equals("formhash", ignoreCase = true)
+            }
+            if (!formhash) {
+                tag
+            } else {
+                INPUT_ATTRIBUTE_PATTERN.replace(tag) { attribute ->
+                    if (attribute.groupValues[2].equals("value", ignoreCase = true)) {
+                        attribute.groupValues[1] + maskedLogValue(attribute.groupValues[3])
+                    } else {
+                        attribute.value
+                    }
+                }
+            }
+        }
+        // Cookie 前缀由 Discuz 站点配置决定，不能只列 MT 当前的固定前缀。
+        result = DISCUZ_COOKIE_PATTERN.replace(result) {
+            it.groupValues[1] + maskedLogValue(it.groupValues[2])
+        }
+        result = DISCUZ_JSON_PATTERN.replace(result) {
+            it.groupValues[1] + maskedLogValue(it.groupValues[2])
+        }
+        result = DISCUZ_UID_PATTERN.replace(result) {
+            it.groupValues[1] + maskedLogValue(it.groupValues[2])
+        }
         // query 参数形式：pkey=xxx、heybox_id=xxx
         QUERY_PATTERNS.forEach { pattern ->
             result = pattern.replace(result) { "${it.groupValues[1]}<脱敏>" }
@@ -235,6 +265,13 @@ object AppLog {
         // 裸的 11 位手机号
         result = PHONE_PATTERN.replace(result, "<脱敏>")
         return result
+    }
+
+    /** 保留被替换字段原有的引号，便于在日志里辨认 HTML / JS / Cookie 结构。 */
+    private fun maskedLogValue(value: String): String = when (value.firstOrNull()) {
+        '"' -> "\"<脱敏>\""
+        '\'' -> "'<脱敏>'"
+        else -> "<脱敏>"
     }
 
     private val SECRET_QUERY_KEYS = listOf(
@@ -258,6 +295,8 @@ object AppLog {
         "bduss",
         // WorkBuddy：OAuth/插件授权轮询带的令牌与 state
         "access_token", "refresh_token", "x-refresh-token", "state",
+        // Discuz：签到表单的请求校验值。
+        "formhash",
     )
 
     private val SECRET_JSON_KEYS = listOf(
@@ -291,6 +330,7 @@ object AppLog {
         "qdinfo", "sdksign", "ywkey", "ywguid",
         // WorkBuddy：插件授权下发的令牌、账号标识与企业租户
         "enterpriseId", "enterprise_id", "tenantId", "tenant_id", "state",
+        "formhash", "discuz_uid",
     )
 
     /** 这些键在接口里可能是纯数字，字符串正则盖不住。 */
@@ -300,6 +340,7 @@ object AppLog {
         // 其他平台的账号 id：日志会被用户发出来，别带真实 id
         "mid", "uid", "open_uid", "stuid", "ltuid", "account_id",
         "smzdm_id", "user_smzdm_id",
+        "formhash", "discuz_uid",
     )
 
     /**
@@ -313,6 +354,15 @@ object AppLog {
     private val NUMERIC_PATTERNS = SECRET_NUMERIC_KEYS.map { Regex("(?i)(\"\\s*$it\"\\s*:\\s*)\\d+") }
     private val COOKIE_PATTERN = Regex("(?i)(Cookie:\\s*)([^\\r\\n]*)")
     private val PHONE_PATTERN = Regex("(?<!\\d)(1[3-9]\\d{9})(?!\\d)")
+    private val INPUT_TAG_PATTERN = Regex("""(?is)<input\b(?:[^>"']|"[^"]*"|'[^']*')*>""")
+    private val INPUT_ATTRIBUTE_PATTERN =
+        Regex("""(?is)(\s+([^\s"'<>/=]+)\s*=\s*)("[^"]*"|'[^']*'|[^\s"'=<>`]+?(?=\s|/?>))""")
+    private val DISCUZ_COOKIE_PATTERN =
+        Regex("""(?i)(\b[a-z0-9]+(?:_[a-z0-9]+)*_(?:auth|saltkey|creditnotice|creditbase|creditrule)\s*=\s*)("[^"]*"|'[^']*'|[^;&\s"'<>]+)""")
+    private val DISCUZ_JSON_PATTERN =
+        Regex("""(?i)("[a-z0-9]+(?:_[a-z0-9]+)*_(?:auth|saltkey|creditnotice|creditbase|creditrule)"\s*:\s*)("[^"]*")""")
+    private val DISCUZ_UID_PATTERN =
+        Regex("""(?i)(\bdiscuz_uid\s*=\s*)("[^"]*"|'[^']*'|\d+)""")
 
     /**
      * 响应体太长时截断，但保留头尾：JSON 的结构信息通常在两头。

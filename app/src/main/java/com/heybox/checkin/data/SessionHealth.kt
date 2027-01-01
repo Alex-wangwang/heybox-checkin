@@ -94,7 +94,11 @@ internal object SessionHealth {
         val detail = when (probe) {
             is SessionProbeResult.Expired -> probe.detail
             is SessionProbeResult.Unavailable -> probe.detail
-            SessionProbeResult.Unsupported -> "这个平台暂时没有只读探测"
+            SessionProbeResult.Unsupported -> when (entry.platform) {
+                Platform.JAVBUS -> "登录访问可能触发里程奖励，已跳过自检"
+                Platform.FOURK2 -> "访问社区可能触发每日登录奖励，已跳过自检"
+                else -> "这个平台暂时没有只读探测"
+            }
             is SessionProbeResult.Ok -> if (expiring) expiringText else "正常"
             null -> when {
                 entry.expired -> "登录已过期"

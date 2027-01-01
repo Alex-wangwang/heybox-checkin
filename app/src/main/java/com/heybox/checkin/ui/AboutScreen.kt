@@ -79,6 +79,8 @@ private const val URL_WORKBUDDY_DAILY = "https://github.com/L0NE-6/WorkBuddy-Dai
 private const val URL_WORKBUDDY_SIGNIN = "https://github.com/88lin/workbuddy-auto-signin"
 private const val URL_MIHOYO_BBS = "https://github.com/Womsxd/MihoyoBBSTools"
 private const val URL_MIYOQIAN = "https://github.com/Marchen-orz/MiyoQian"
+private const val URL_DISCUZ = "https://github.com/codersclub/DiscuzX"
+private const val URL_QD_TEMPLATES = "https://github.com/qd-today/templates"
 private const val URL_REPO_GITHUB = "https://github.com/huututu939/heybox-checkin"
 private const val URL_REPO_GITEE = "https://gitee.com/hututu00/heybox-checkin"
 
@@ -167,7 +169,7 @@ fun AboutScreen(onBack: () -> Unit, resumeTick: Int = 0) {
         Card {
             ChevronRow(
                 text = "参考项目",
-                note = "14 个开源项目 · 均以 MIT License 授权",
+                note = "16 个参考项目 · 各来源声明见完整许可",
                 onClick = { showReferences = true },
             )
         }
@@ -175,7 +177,7 @@ fun AboutScreen(onBack: () -> Unit, resumeTick: Int = 0) {
         Spacer(Modifier.height(14.dp))
         AboutCard(title = "免责声明") {
             Disclaimer("盒签直连各平台官方接口，没有中转服务器，也不采集数据。")
-            Disclaimer("本工具为非官方客户端，与小黑盒、哔哩哔哩、百度贴吧、网易云音乐、米哈游、鹰角网络、库洛游戏、杉果、微博、中国电信、什么值得买、夸克网盘、vivo 社区、再漫画、起点读书、百度网盘、WorkBuddy、OPPO 商城均无任何关联或授权。")
+            Disclaimer("本工具为非官方客户端，与小黑盒、哔哩哔哩、百度贴吧、网易云音乐、米哈游、鹰角网络、库洛游戏、杉果、微博、中国电信、什么值得买、夸克网盘、vivo 社区、再漫画、起点读书、百度网盘、WorkBuddy、OPPO 商城、MT论坛、老司机论坛、4k2社区、知道漫画均无任何关联或授权。")
             Disclaimer("仅供个人学习，请勿用于代签、售卖等商业行为。")
             Disclaimer("因使用本工具产生的账号风险或数据异常，由使用者自行承担。")
         }
@@ -345,7 +347,7 @@ private fun ReferencesScreen(onBack: () -> Unit, onOpenLicenses: () -> Unit) {
         Text("参考项目", style = MaterialTheme.typography.displayLarge, color = Ink.ink)
         Spacer(Modifier.height(2.dp))
         Text(
-            "这些项目让盒签少走了很多弯路，均以 MIT License 授权。",
+            "各项目的参考范围列在下方，来源与许可声明见完整许可。",
             style = MaterialTheme.typography.bodyMedium,
             color = Ink.muted,
         )
@@ -383,6 +385,10 @@ private fun ReferencesScreen(onBack: () -> Unit, onOpenLicenses: () -> Unit) {
             ReferenceRepo("WorkBuddy-Daily", "github.com/L0NE-6/WorkBuddy-Daily", URL_WORKBUDDY_DAILY)
             RepoDivider()
             ReferenceRepo("workbuddy-auto-signin", "github.com/88lin/workbuddy-auto-signin", URL_WORKBUDDY_SIGNIN)
+            RepoDivider()
+            ReferenceRepo("qd-today/templates", "github.com/qd-today/templates", URL_QD_TEMPLATES)
+            RepoDivider()
+            ReferenceRepo("DiscuzX", "github.com/codersclub/DiscuzX", URL_DISCUZ)
         }
 
         Spacer(Modifier.height(14.dp))
@@ -404,6 +410,10 @@ private fun ReferencesScreen(onBack: () -> Unit, onOpenLicenses: () -> Unit) {
             ReferenceBullet("百度网盘", "成长值签到与每日答题参考 dailycheckin 的 baiduwp 模块；PC 积分签到按客户端公开请求实现。")
             ReferenceBullet("WorkBuddy", "插件授权登录、签到状态、成长中心领奖与错误码处理参考 WorkBuddy-Daily 与 workbuddy-auto-signin；只领取服务端已判定完成的奖励，不伪造使用事件。")
             ReferenceBullet("OPPO商城", "登录、活动发现与签到按商城官网公开请求实现；活动 id 每次从活动页动态解析。")
+            ReferenceBullet("4k2社区", "按社区的积分规则、个人积分记录和系统奖励页面核对每日登录金钱奖励。未打包站点页面或第三方模板。")
+            ReferenceBullet("知道漫画", "按本站签到表单、心情选项与个人签到记录实现每日签到；其他站点的同名插件模板仅作流程参考，未打包站点页面、脚本或原模板。来源声明见完整许可。")
+            ReferenceBullet("老司机论坛", "参考 qd-today/templates 的 javbus.har 核对积分页路径与余额字段，参考 DiscuzX 核对积分提示格式。未打包原模板或论坛源码。")
+            ReferenceBullet("MT论坛", "请求路径与字段参考 qd-today/templates 的 MT管理器论坛.har；账号识别、状态解析与结果复核在本项目中实现，原模板未随应用打包。来源声明见完整许可。")
         }
 
         Spacer(Modifier.height(14.dp))

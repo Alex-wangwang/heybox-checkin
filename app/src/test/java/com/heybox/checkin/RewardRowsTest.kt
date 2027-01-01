@@ -44,6 +44,71 @@ class RewardRowsTest {
     )
 
     @Test
+    fun 社区金钱奖励和余额分开展示() {
+        val day = cell(Platform.FOURK2, rewards = mapOf("money_add" to 1L, "money_balance" to 0L), summary = "今日已签到")
+        assertEquals(listOf("每天登录 · 金钱 +1", "金钱余额 0"), RewardRows.lines(Platform.FOURK2, day).map { it.text })
+    }
+
+    @Test
+    fun 知道漫画只展示当日个人记录确认的积分() {
+        val day = cell(
+            Platform.ZHIDAO,
+            rewards = mapOf("points_add" to 7L, "points" to 261L, "days" to 35L),
+            summary = "知道漫画 今日已签到 · 积分 +7\n附加说明",
+        )
+        assertEquals(listOf("积分 +7", "附加说明"), RewardRows.lines(Platform.ZHIDAO, day).map { it.text })
+        val unconfirmed = cell(Platform.ZHIDAO, summary = "个人签到记录尚未确认", rewards = mapOf("points" to 261L))
+        assertEquals(listOf("个人签到记录尚未确认"), RewardRows.lines(Platform.ZHIDAO, unconfirmed).map { it.text })
+    }
+
+    @Test
+    fun `老司机论坛余额和当日奖励分开展示且重复执行不丢失奖励`() {
+        val first = RunRecord.fromPlatform(
+            at = 1L, platform = Platform.JAVBUS, success = true,
+            summary = "老司机论坛 今日已访问 · 里程 +1 · 里程余额 10",
+            rewards = mapOf("mileage_add" to 1L, "mileage_balance" to 10L), balance = 10L,
+        )
+        val next = first.copy(
+            summary = "老司机论坛 今日已访问 · 里程余额 12 · 金钱余额 0",
+            rewards = mapOf("mileage_balance" to 12L, "money_balance" to 0L), balance = 12L,
+        )
+        fun lines(record: RunRecord) = RewardRows.lines(
+            Platform.JAVBUS, cell(Platform.JAVBUS, rewards = record.rewards, summary = record.summary),
+        ).map { it.text }
+        assertEquals(listOf("里程余额 12", "金钱余额 0"), lines(next))
+        assertEquals(listOf("里程 +1", "里程余额 12", "金钱余额 0"), lines(first.withAnotherRun(next)))
+    }
+
+    @Test
+    fun `MT论坛积分明细保留累计天数而不是连签`() {
+        val lines = RewardRows.lines(
+            Platform.MT,
+            cell(
+                platform = Platform.MT,
+                rewards = mapOf("signed" to 1L, "points" to 2L, "days" to 42L),
+                summary = "MT论坛 签到成功 · 积分 +2 · 累计签到 42 天\n附加说明",
+            ),
+        )
+
+        assertEquals(listOf("积分 +2", "累计签到 42 天", "附加说明"), lines.map { it.text })
+        assertTrue(lines.none { it.text.contains("连签") })
+    }
+
+    @Test
+    fun `MT论坛只有签到结果时保留摘要不虚构积分`() {
+        val lines = RewardRows.lines(
+            Platform.MT,
+            cell(
+                platform = Platform.MT,
+                rewards = mapOf("signed" to 1L),
+                summary = "MT论坛 今日已签到",
+            ),
+        )
+
+        assertEquals(listOf("MT论坛 今日已签到"), lines.map { it.text })
+    }
+
+    @Test
     fun `小黑盒走顶层的三个 delta`() {
         val rows = RewardRows.rows(
             Platform.HEYBOX,

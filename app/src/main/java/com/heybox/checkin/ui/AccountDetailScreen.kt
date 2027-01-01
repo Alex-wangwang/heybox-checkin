@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.semantics.Role
 import com.heybox.checkin.core.platform.PlatformAuthenticator
+import com.heybox.checkin.core.platform.javbus.needsJavBusVerification
 import com.heybox.checkin.core.platform.mihoyo.MihoyoGame
 import com.heybox.checkin.data.AccountEntry
 import com.heybox.checkin.data.AccountRegistry
@@ -178,6 +179,8 @@ internal fun AccountDetailScreen(
                     relogin -> "重登"
                     entry.paused -> "继续"
                     busy -> "稍候"
+                    record?.needsJavBusVerification == true -> "网页核对"
+                    entry.platform.rewardsLogin && record?.signed == true -> "刷新余额"
                     else -> "执行"
                 },
                 style = MaterialTheme.typography.bodySmall,
@@ -380,10 +383,15 @@ internal fun AccountDetailScreen(
                     VivoTaskRows(record = record)
                 }
             }
-            Platform.ZAIMANHUA -> {
+            Platform.ZAIMANHUA, Platform.MT, Platform.JAVBUS, Platform.FOURK2, Platform.ZHIDAO -> {
                 Spacer(Modifier.height(18.dp))
                 DetailSection("今日任务") {
-                    ZaimanhuaTaskRows(record = record)
+                    val label = when (entry.platform) {
+                        Platform.JAVBUS -> "每日登录访问"
+                        Platform.FOURK2 -> "每天登录 · 金钱 +1"
+                        else -> "每日签到"
+                    }
+                    DailySignTaskRows(record, label)
                 }
             }
             Platform.QIDIAN -> {
@@ -520,6 +528,7 @@ private fun FailureCard(
     onOpenStartupHelp: () -> Unit,
 ) {
     val kind = FailureKind.from(record.errorKind)
+    val forumVerification = record.needsJavBusVerification
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -528,7 +537,12 @@ private fun FailureCard(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "本次未签到",
+                when {
+                    record.platform == Platform.JAVBUS.id -> "本次访问未确认"
+                    record.platform == Platform.FOURK2.id -> "今日登录奖励未确认"
+                    record.platform in setOf(Platform.MT.id, Platform.ZHIDAO.id) && kind == FailureKind.VERIFY -> "签到状态待确认"
+                    else -> "本次未签到"
+                },
                 style = MaterialTheme.typography.titleMedium,
                 color = Ink.error,
                 modifier = Modifier.weight(1f),
@@ -544,7 +558,8 @@ private fun FailureCard(
         )
         Spacer(Modifier.height(5.dp))
         Text(
-            failureGuidance(kind),
+            if (forumVerification) "用原账号登录，完成网页验证后，盒签会在个人积分页核对今日访问。"
+            else failureGuidance(kind, Platform.fromId(record.platform)),
             style = MaterialTheme.typography.bodySmall,
             color = Ink.muted,
             fontSize = 11.5.sp,
@@ -554,7 +569,13 @@ private fun FailureCard(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             when (kind) {
                 FailureKind.SESSION -> SmallAction("重新登录", Ink.error, onRelogin)
-                FailureKind.CAPTCHA -> SmallAction("查看处理方法", Ink.accent) {
+                FailureKind.CAPTCHA, FailureKind.VERIFY -> if (record.platform == Platform.FOURK2.id && kind == FailureKind.CAPTCHA) {
+                    SmallAction("网页登录验证", Ink.accent, onRelogin)
+                } else if (forumVerification) {
+                    SmallAction("网页登录核对", Ink.accent, onRun)
+                } else if (kind == FailureKind.VERIFY) {
+                    SmallAction("立即重试", Ink.accent, onRun)
+                } else SmallAction("查看处理方法", Ink.accent) {
                     onOpenFaq("checkin", "提示需要人机验证")
                 }
                 FailureKind.STALLED -> SmallAction("检查后台限制", Ink.accent, onOpenStartupHelp)
@@ -1032,9 +1053,46 @@ private fun SummaryCard(
                     }
                 }
             }
-            Platform.ZAIMANHUA -> {
-                val points = record?.rewards?.get("points")
-                val days = record?.rewards?.get("days")
+            Platform.FOURK2 -> {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(record?.balance?.toString() ?: "—", style = NumberStyle, color = Ink.ink, fontSize = 30.sp)
+                    Spacer(Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("金钱余额", style = NumberSmall, color = Ink.muted, fontSize = 12.sp)
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            record?.rewards?.get("money_add")?.let { "今日登录 · 金钱 +$it" } ?: "今日登录奖励待确认",
+                            style = NumberTiny, color = Ink.muted, fontSize = 11.sp,
+                        )
+                    }
+                }
+            }
+            Platform.JAVBUS -> {
+                val mileage = record?.balance
+                val added = record?.rewards?.get("mileage_add")
+                val money = record?.rewards?.get("money_balance")
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(mileage?.toString() ?: "—", style = NumberStyle, color = Ink.ink, fontSize = 30.sp)
+                    Spacer(Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            if (record?.signed == true) "里程余额 · 今日已访问" else "里程余额 · 今日待确认",
+                            style = NumberSmall,
+                            color = Ink.muted,
+                            fontSize = 12.sp,
+                        )
+                        val details = listOfNotNull(added?.let { "今日里程 +$it" }, money?.let { "金钱余额 $it" })
+                        if (details.isNotEmpty()) {
+                            Spacer(Modifier.height(3.dp))
+                            Text(details.joinToString(" · "), style = NumberTiny, color = Ink.muted, fontSize = 11.sp)
+                        }
+                    }
+                }
+            }
+            Platform.ZAIMANHUA, Platform.MT, Platform.ZHIDAO -> {
+                val points = record?.rewards?.get(if (entry.platform == Platform.ZHIDAO) "points_add" else "points")
+                val days = if (entry.platform == Platform.ZHIDAO) null else record?.rewards?.get("days")
+                val cumulative = entry.platform == Platform.MT
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text(
                         when {
@@ -1051,9 +1109,11 @@ private fun SummaryCard(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             when {
+                                entry.platform in setOf(Platform.MT, Platform.ZHIDAO) &&
+                                    record?.errorKind == FailureKind.VERIFY.key && !record.signed -> "今日待确认"
                                 record?.signed != true -> "今日未签"
                                 points != null -> "今日签到积分"
-                                days != null -> "连续签到"
+                                days != null -> if (cumulative) "累计签到" else "连续签到"
                                 else -> "今日已签"
                             },
                             style = NumberSmall,
@@ -1063,7 +1123,7 @@ private fun SummaryCard(
                         if (days != null) {
                             Spacer(Modifier.height(3.dp))
                             Text(
-                                "连签 $days 天",
+                                if (cumulative) "累计签到 $days 天" else "连签 $days 天",
                                 style = NumberTiny,
                                 color = Ink.muted,
                                 fontSize = 11.sp,
@@ -1822,9 +1882,9 @@ private fun VivoTaskRows(record: RunRecord?) {
     }
 }
 
-/** 再漫画：每天一次签到，领积分。 */
+/** 每天一次签到；每日积分平台共用这一行。 */
 @Composable
-private fun ZaimanhuaTaskRows(record: RunRecord?) {
+private fun DailySignTaskRows(record: RunRecord?, label: String) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1832,7 +1892,7 @@ private fun ZaimanhuaTaskRows(record: RunRecord?) {
             .padding(horizontal = 16.dp, vertical = 4.dp),
     ) {
         DetailTaskRow(
-            label = "每日签到",
+            label = label,
             state = when {
                 record == null -> "—"
                 record.signed -> "已完成"

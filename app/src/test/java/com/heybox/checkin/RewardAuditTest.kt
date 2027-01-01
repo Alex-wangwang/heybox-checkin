@@ -17,11 +17,10 @@ import java.util.Calendar
 class RewardAuditTest {
 
     private fun at(daysAgo: Int, hour: Int = 9): Long = Calendar.getInstance().apply {
+        // 月内汇总场景固定在月中，不让运行当天恰为月初时把昨天归到上个月。
+        clear()
+        set(2027, Calendar.JANUARY, 15, hour, 10, 0)
         add(Calendar.DAY_OF_YEAR, -daysAgo)
-        set(Calendar.HOUR_OF_DAY, hour)
-        set(Calendar.MINUTE, 10)
-        set(Calendar.SECOND, 0)
-        set(Calendar.MILLISECOND, 0)
     }.timeInMillis
 
     private fun record(
@@ -165,5 +164,28 @@ class RewardAuditTest {
         assertEquals(1, report.auditableAccounts)
         assertEquals(1, report.issueAccounts)
         assertTrue(report.hasIssue)
+    }
+
+    @Test
+    fun `跨年后的月初对账只统计本月记录`() {
+        val now = Calendar.getInstance().apply {
+            clear()
+            set(2027, Calendar.JANUARY, 1, 12, 0, 0)
+        }
+        val previousDay = (now.clone() as Calendar).apply {
+            add(Calendar.DAY_OF_YEAR, -1)
+        }.timeInMillis
+        val entry = account(AccountRef.heybox(0), "账号")
+        val histories = mapOf(entry.ref to listOf(
+            record(0, Platform.HEYBOX, emptyMap(), unpaid = true).copy(at = previousDay),
+            record(0, Platform.HEYBOX, emptyMap()).copy(at = now.timeInMillis),
+        ))
+
+        val report = rewardAuditReport(listOf(entry), histories, now.timeInMillis)
+
+        assertEquals(1, report.signedDays)
+        assertEquals(0, report.unpaidDays)
+        assertEquals(0, report.issueAccounts)
+        assertFalse(report.hasIssue)
     }
 }

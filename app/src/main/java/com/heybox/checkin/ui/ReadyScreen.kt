@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.semantics.Role
 import com.heybox.checkin.data.AccountRef
 import com.heybox.checkin.data.AccountRegistry
+import com.heybox.checkin.data.Platform
 import com.heybox.checkin.data.SessionStore
 import com.heybox.checkin.ui.theme.Ink
 import com.heybox.checkin.ui.theme.LiquidGlassSpecs
@@ -104,7 +105,13 @@ internal fun ReadyScreen(
         )
     }
     var showStartupHelp by remember { mutableStateOf(false) }
-    var trial by remember { mutableStateOf<Trial>(Trial.Idle) }
+    var trial by remember(ref) {
+        // 访问型日常可能已在登录时完成，无需让新用户再请求一遍。
+        val visit = if (!preview && ref.platform.rewardsLogin) {
+            AccountRegistry.todayRecord(context, ref)?.takeIf { it.signed && it.error == null }
+        } else null
+        mutableStateOf<Trial>(visit?.let { Trial.Done(true, it.summary.orEmpty()) } ?: Trial.Idle)
+    }
 
     val running by RunState.running.collectAsStateWithLifecycle()
     val runningAccount by RunState.account.collectAsStateWithLifecycle()
@@ -281,7 +288,12 @@ internal fun ReadyScreen(
                 Spacer(Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        if (done.ok) "试跑完成，今天已签到" else "这次没有跑通",
+                        when {
+                            !done.ok -> "这次没有跑通"
+                            ref.platform == Platform.JAVBUS -> "今日访问已完成"
+                            ref.platform == Platform.FOURK2 -> "今日登录奖励已到账"
+                            else -> "试跑完成，今天已签到"
+                        },
                         style = MaterialTheme.typography.titleMedium,
                         color = Ink.ink,
                         fontSize = 14.sp,

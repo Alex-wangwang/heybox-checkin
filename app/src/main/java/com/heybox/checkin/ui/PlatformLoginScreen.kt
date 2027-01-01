@@ -9,7 +9,9 @@ import android.os.Handler
 import android.os.Looper
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -54,24 +56,38 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.heybox.checkin.core.platform.PlatformAuth
 import com.heybox.checkin.core.platform.PlatformAuthenticator
 import com.heybox.checkin.core.platform.QrState
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.heybox.checkin.core.platform.kuro.KuroLoginResult
 import com.heybox.checkin.core.platform.kuro.KuroSmsResult
+import com.heybox.checkin.core.platform.discuz.DiscuzPage
+import com.heybox.checkin.core.platform.fourk2.FourK2Client
+import com.heybox.checkin.core.platform.zhidao.ZhidaoClient
+import com.heybox.checkin.core.platform.javbus.JavBusClient
+import com.heybox.checkin.core.platform.javbus.JavBusWebProfile
 import com.heybox.checkin.core.platform.qidian.QidianCredentials
+import com.heybox.checkin.data.AccountRef
+import com.heybox.checkin.data.AccountRegistry
+import com.heybox.checkin.data.AppLog
 import com.heybox.checkin.data.Platform
 import com.heybox.checkin.ui.theme.Ink
 import com.heybox.checkin.ui.theme.NumberTiny
 import com.heybox.checkin.ui.theme.glass
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -157,9 +173,14 @@ private fun webHostAllowed(url: String?, domains: Set<String>): Boolean {
 internal fun PlatformLoginScreen(
     platform: Platform,
     onBack: () -> Unit,
-    onLoggedIn: (cookies: Map<String, String>, accountId: String, displayName: String?) -> Unit,
+    onAuthenticated: (PlatformAuth) -> Unit,
+    reloginRef: AccountRef? = null,
+    verifyVisit: Boolean = false,
 ) {
     BackHandler { onBack() }
+    val onLoggedIn = { cookies: Map<String, String>, id: String, name: String? ->
+        onAuthenticated(PlatformAuth(cookies, id, name))
+    }
 
     if (platform == Platform.HEYBOX) {
         // 小黑盒走自己的验证码登录；给个网页只会让用户多输一遍
@@ -168,15 +189,21 @@ internal fun PlatformLoginScreen(
     }
 
     val context = LocalContext.current
-    // 进页面先清掉旧的网页会话：不清的话一进页面就读到上一次的 Cookie，
-    // 会被当成已经登录，重登也成了空转。清完再挂网页，避免旧会话先加载一遍。
-    var cookiesCleared by remember(platform) { mutableStateOf(false) }
-    LaunchedEffect(platform) {
-        // WebStorage.deleteAllData / CookieManager 都按 UI 线程调用最稳
-        PlatformAuthenticator(context).clearWebCookies()
-        cookiesCleared = true
+    // 从重登或核对进入都优先使用原账号仍有效的主站网页。添加、过期或账号不同仍重新登录。
+    var freshLogin by remember(platform, reloginRef) { mutableStateOf(false) }
+    var webReady by remember(platform, reloginRef, verifyVisit, freshLogin) { mutableStateOf(false) }
+    var reuseForum by remember(platform, reloginRef, verifyVisit, freshLogin) { mutableStateOf(false) }
+    LaunchedEffect(platform, reloginRef, verifyVisit, freshLogin) {
+        val auth = PlatformAuthenticator(context)
+        if (!freshLogin && platform == Platform.JAVBUS && reloginRef?.platform == Platform.JAVBUS) {
+            val saved = withContext(Dispatchers.IO) {
+                if (AccountRegistry.expired(context, reloginRef)) null else AccountRegistry.cookies(context, reloginRef)
+            }
+            reuseForum = JavBusWebLogin.canReuse(saved, auth.cookiesFromBrowser(platform)?.first)
+        }
+        if (reuseForum) webReady = true else auth.clearWebCookies { webReady = true }
     }
-    if (!cookiesCleared) return
+    if (!webReady) return
 
     if (platform == Platform.BILIBILI) {
         BilibiliLoginScreen(onBack = onBack, onLoggedIn = onLoggedIn)
@@ -211,8 +238,22 @@ internal fun PlatformLoginScreen(
             Spacer(Modifier.height(8.dp))
             WebLoginPane(
                 platform = platform,
-                onLoggedIn = onLoggedIn,
-                note = if (platform == Platform.WEIBO) {
+                onAuthenticated = onAuthenticated,
+                reloginRef = reloginRef,
+                verifyVisit = verifyVisit,
+                onFreshLogin = if (reuseForum) ({ freshLogin = true }) else null,
+                note = if (platform == Platform.JAVBUS) {
+                    when {
+                        reuseForum -> "正在用原账号核对「我的里程」。如需验证，请完成后点「我已登录」。"
+                        verifyVisit -> "请在主站登录原账号，盒签会在「我的里程」页自动核对。"
+                        reloginRef != null -> "请在 www.javbus.com 登录原账号，盒签会自动打开个人积分页。"
+                        else -> "在 www.javbus.com 登录后会自动打开个人积分页。如需验证，请完成后点「我已登录」。"
+                    }
+                } else if (platform == Platform.FOURK2) {
+                    "请在 4k2.me 登录，盒签会自动核对今天的「每天登录」金钱奖励。"
+                } else if (platform == Platform.ZHIDAO) {
+                    "请在 www.1wwh.net 登录，重登时使用原账号。每日执行会自动选择开心心情、确认签到，再核对个人记录。"
+                } else if (platform == Platform.WEIBO) {
                     "短信验证码提示「系统错误」时，改用扫码或粘贴 Cookie"
                 } else {
                     null
@@ -257,7 +298,7 @@ private fun BilibiliLoginScreen(
             )
             LoginMethod.PHONE -> WebLoginPane(
                 platform = Platform.BILIBILI,
-                onLoggedIn = onLoggedIn,
+                onAuthenticated = { onLoggedIn(it.cookies, it.accountId, it.displayName) },
                 note = "未注册的手机号会被 B 站自动注册成新账号",
                 modifier = Modifier.weight(1f),
             )
@@ -313,7 +354,7 @@ private fun MihoyoLoginScreen(
         Spacer(Modifier.height(8.dp))
         WebLoginPane(
             platform = Platform.MIHOYO,
-            onLoggedIn = onLoggedIn,
+            onAuthenticated = { onLoggedIn(it.cookies, it.accountId, it.displayName) },
             modifier = Modifier.weight(1f),
         )
     }
@@ -787,7 +828,7 @@ private fun NeteaseLoginScreen(
             )
             LoginMethod.PHONE -> WebLoginPane(
                 platform = Platform.NETEASE,
-                onLoggedIn = onLoggedIn,
+                onAuthenticated = { onLoggedIn(it.cookies, it.accountId, it.displayName) },
                 modifier = Modifier.weight(1f),
             )
         }
@@ -1253,12 +1294,15 @@ private fun WorkBuddyLoginScreen(
  * 平台自己的 H5 登录页，通栏铺满，兜底按钮放在网页下面。
  *
  * 登录成功后 Cookie 一出现就自动收，用户不用再点按钮；
- * 「我已登录」只是手动兜底，点了立刻给结果，不会像以前那样默默等 15 秒。
+ * 「我已登录」是手动兜底；读取账号有等待上限，失败后可重试。
  */
 @Composable
 private fun WebLoginPane(
     platform: Platform,
-    onLoggedIn: (Map<String, String>, String, String?) -> Unit,
+    onAuthenticated: (PlatformAuth) -> Unit,
+    reloginRef: AccountRef? = null,
+    verifyVisit: Boolean = false,
+    onFreshLogin: (() -> Unit)? = null,
     note: String? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -1270,48 +1314,102 @@ private fun WebLoginPane(
     var hint by remember { mutableStateOf<String?>(null) }
     var pasteOpen by remember { mutableStateOf(false) }
     var pasteText by remember { mutableStateOf("") }
+    var pageHttpStatus by remember { mutableStateOf<Int?>(null) }
+    var reloadSignal by remember { mutableIntStateOf(0) }
+    val uriHandler = LocalUriHandler.current
     // 同一个 Cookie 只解析一次：微博等平台未登录也可能带 SUB，反复解析会每秒打一遍接口
     var lastAttempt by remember { mutableStateOf<String?>(null) }
+    val forumLogin = remember(platform) {
+        if (platform == Platform.JAVBUS) JavBusWebLogin { auth.cookiesFromBrowser(platform) } else null
+    }
+    val reuseForum = onFreshLogin != null
 
     fun signature(found: Pair<Map<String, String>, String>): String =
         found.second + "|" + (found.first["SUB"] ?: "") + "|" + (found.first["smzdm_id"] ?: "")
 
-    fun submit(found: Pair<Map<String, String>, String>, force: Boolean = false) {
-        if (finished) return
+    fun submit(found: Pair<Map<String, String>, String>, force: Boolean = false, pasted: Boolean = false) {
+        if (finished || verifying) return
+        if (!pasted && platform == Platform.ZHIDAO && pageHttpStatus != null) return
         val sig = signature(found)
-        if (!force && lastAttempt == sig) return
-        lastAttempt = sig
-        finished = true
+        // 论坛验证时会多次更新登录标记，不要自动重载正在操作的验证页。
+        if (!force && lastAttempt != null) {
+            if (forumLogin != null && !forumLogin.hasNewProfile()) return
+            if (forumLogin == null && lastAttempt == sig) return
+        }
+        if (!pasted) lastAttempt = sig
         verifying = true
+        hint = null
         scope.launch {
-            val cookies = found.first
-            val resolved = auth.resolve(platform, cookies)
-            // 网易云的 userId / 微博的 uid、什么值得买的 smzdm_id、vivo 社区的 uid
-            // 只能查接口拿；查不到就别把 Cookie 当账号 id 存进去
-            if (resolved == null &&
-                (platform == Platform.NETEASE || platform == Platform.WEIBO ||
-                    platform == Platform.SMZDM || platform == Platform.VIVO ||
-                    platform == Platform.ZAIMANHUA || platform == Platform.OPPO)
-            ) {
-                verifying = false
-                finished = false
-                hint = when (platform) {
-                    Platform.WEIBO -> "还没读到微博登录态，先在网页里完成登录"
-                    Platform.SMZDM -> "还没读到什么值得买账号，确认已登录且网络正常后重试"
-                    Platform.VIVO -> "还没读到 vivo社区 账号，确认已登录且网络正常后重试"
-                    Platform.ZAIMANHUA -> "还没读到再漫画登录态，确认已登录且网络正常后重试"
-                    Platform.OPPO -> "还没读到 OPPO商城 账号，确认已登录且网络正常后重试"
-                    else -> "登录成功但读取账号失败，稍等再点「我已登录」"
+            try {
+                val source = if (pasted) "paste" else if (force) "manual" else "auto"
+                AppLog.info(context, "login", "${platform.name} verify_start source=$source")
+                val cookies = found.first
+                var balanceIssue: JavBusWebProfile.BalanceIssue? = null
+                val resolved = if (forumLogin != null && !pasted) {
+                    val profile = forumLogin.verify { balanceIssue = it }
+                    val detail = balanceIssue?.let { " reason=${it.name.lowercase()}" }.orEmpty()
+                    AppLog.info(context, "login", "JAVBUS web_profile=confirmed balance=${profile.loginVisit != null}$detail")
+                    profile
+                } else {
+                    awaitWebLoginVerification(scope) { auth.resolve(platform, cookies) }
                 }
-                return@launch
+                // 网易云的 userId / 微博的 uid、什么值得买的 smzdm_id、vivo 社区的 uid
+                // 只能查接口拿；查不到就别把 Cookie 当账号 id 存进去
+                if (resolved == null &&
+                    (platform == Platform.NETEASE || platform == Platform.WEIBO ||
+                        platform == Platform.SMZDM || platform == Platform.VIVO ||
+                        platform == Platform.ZAIMANHUA || platform == Platform.OPPO ||
+                        platform == Platform.MT || platform == Platform.ZHIDAO || platform.rewardsLogin)
+                ) {
+                    AppLog.warn(context, "login", "${platform.name} verify_unconfirmed")
+                    hint = when (platform) {
+                        Platform.WEIBO -> "还没读到微博登录态，先在网页里完成登录"
+                        Platform.SMZDM -> "还没读到什么值得买账号，确认已登录且网络正常后重试"
+                        Platform.VIVO -> "还没读到 vivo社区 账号，确认已登录且网络正常后重试"
+                        Platform.ZAIMANHUA -> "还没读到再漫画登录态，确认已登录且网络正常后重试"
+                        Platform.OPPO -> "还没读到 OPPO商城 账号，确认已登录且网络正常后重试"
+                        Platform.MT -> "还没读到 MT论坛 账号，确认已登录且网络正常后重试"
+                        Platform.JAVBUS, Platform.FOURK2, Platform.ZHIDAO -> "还没读到论坛账号，请在网页完成登录或验证后重试"
+                        else -> "登录成功但读取账号失败，稍等再点「我已登录」"
+                    }
+                    return@launch
+                }
+                // resolve() 可能补出 smzdm_id、刷新 sess；必须把这份完整 Cookie 落盘
+                val account = resolved ?: PlatformAuth(cookies, auth.accountId(platform, cookies) ?: found.second)
+                if (forumLogin != null) {
+                    val expected = reloginRef?.let { AccountRegistry.identity(context, it).orEmpty() }
+                    JavBusWebLogin.checkResult(account, expected, verifyVisit, balanceIssue)
+                } else if (platform in setOf(Platform.FOURK2, Platform.ZHIDAO) && reloginRef != null &&
+                    AccountRegistry.identity(context, reloginRef) != account.accountId
+                ) {
+                    hint = "与原来的 ${platform.label} 账号不一致，请登录原账号，或返回后添加新账号"
+                    return@launch
+                }
+                onAuthenticated(account)
+                finished = true
+                AppLog.info(context, "login", "${platform.name} verify_success")
+            } catch (e: ZhidaoClient.SignFailure) {
+                AppLog.warn(context, "login", "ZHIDAO verify_failed kind=${e.kind.name}")
+                hint = e.hint
+            } catch (e: FourK2Client.VisitFailure) {
+                AppLog.warn(context, "login", "4K2 verify_failed kind=${e.kind.name}")
+                hint = e.hint
+            } catch (e: JavBusClient.VisitFailure) {
+                AppLog.warn(context, "login", "JAVBUS verify_failed kind=${e.kind.name} step=${e.step}")
+                hint = e.hint
+            } catch (e: TimeoutCancellationException) {
+                currentCoroutineContext().ensureActive()
+                hint = "读取账号超时，请检查网络后再点「我已登录」"
+                AppLog.warn(context, "login", "${platform.name} verify_timeout")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                hint = "读取账号失败，请稍后再点「我已登录」"
+                // 只记异常类型，异常消息可能带有请求参数或会话信息。
+                AppLog.warn(context, "login", "${platform.name} verify_failed type=${e.javaClass.simpleName}")
+            } finally {
+                verifying = false
             }
-            // resolve() 可能补出 smzdm_id、刷新 sess；必须把这份完整 Cookie 落盘
-            val finalCookies = resolved?.cookies ?: cookies
-            onLoggedIn(
-                finalCookies,
-                resolved?.accountId ?: auth.accountId(platform, cookies) ?: found.second,
-                resolved?.displayName,
-            )
         }
     }
 
@@ -1319,18 +1417,30 @@ private fun WebLoginPane(
     LaunchedEffect(platform) {
         while (!finished) {
             delay(1_000L)
+            if (forumLogin != null && (verifying || pasteOpen)) continue
+            // 复用网页登录时首屏已是积分页。即使网络慢或站点正在验证，也不要自动重开。
+            if (forumLogin != null && (reuseForum || lastAttempt != null)) {
+                if (forumLogin.hasNewProfile()) auth.cookiesFromBrowser(platform)?.let { submit(it) }
+                continue
+            }
             val found = auth.cookiesFromBrowser(platform) ?: continue
             // 登录成功那一瞬间 Cookie 可能还没写全，稍等一下再读，拿最完整的一份
             delay(1_200L)
-            submit(auth.cookiesFromBrowser(platform) ?: found)
+            if (!pasteOpen) {
+                val latest = auth.cookiesFromBrowser(platform)
+                if (forumLogin != null && latest == null) continue
+                submit(latest ?: found)
+            }
         }
     }
 
     fun checkNow() {
         if (finished || verifying) return
+        if (platform == Platform.ZHIDAO && pageHttpStatus != null) return
         hint = null
         val found = auth.cookiesFromBrowser(platform)
         if (found == null) {
+            if (forumLogin != null) AppLog.warn(context, "login", "JAVBUS web_profile=missing_credential")
             hint = "还没读到登录凭据，先在页面里完成登录"
             return
         }
@@ -1349,7 +1459,7 @@ private fun WebLoginPane(
         }
         Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
             LoginWebView(
-                url = auth.webLoginUrl(platform),
+                url = if (reuseForum) JavBusClient.CREDIT_URL else auth.webLoginUrl(platform),
                 // 网易云/米游社会把 WebView 默认 UA 里的 "wv" 当成风险环境，用干净的手机 Chrome UA；
                 // 微博的短信登录也会因为 WebView 标记报 system error，统一用干净 UA
                 userAgent = when (platform) {
@@ -1357,20 +1467,30 @@ private fun WebLoginPane(
                     // vivo 账号登录页在手机宽度下会把「请阅读并同意以下条款」弹窗排到屏幕外，
                     // 换成电脑版 UA：页面给的是完整的一屏布局，缩到屏幕里也能看清、双指还能放大。
                     // OPPO 商城同理：手机版只给密码登录，电脑版才有完整的登录方式。
-                    Platform.VIVO, Platform.OPPO -> UA_DESKTOP_CHROME
+                    Platform.VIVO, Platform.OPPO, Platform.FOURK2 -> UA_DESKTOP_CHROME
+                    // 知道漫画沿用设备默认 WebView UA，与账号校验和后台请求一致。
+                    Platform.ZHIDAO -> null
                     else -> null
                 },
-                // vivo / OPPO 走电脑版布局：宽视口 + 概览模式，整页按宽度缩放到屏幕内
-                overviewMode = platform == Platform.VIVO || platform == Platform.OPPO,
+                // 桌面版使用宽视口和概览模式，整页按宽度缩放到屏幕内。
+                overviewMode = platform in setOf(Platform.VIVO, Platform.OPPO, Platform.FOURK2, Platform.ZHIDAO),
                 // 页面内容多，给用户留一个可以随手放大缩小的按钮
-                zoomControls = platform == Platform.VIVO || platform == Platform.OPPO,
+                zoomControls = platform in setOf(Platform.VIVO, Platform.OPPO, Platform.FOURK2, Platform.ZHIDAO),
                 // OPPO 商城登录页是响应式的，只换 UA 仍按视口宽度出手机版：
                 // 把视口钉成桌面宽度，并在页面脚本前改掉 navigator.userAgentData.mobile
                 desktopViewportWidth = if (platform == Platform.OPPO) 1200 else null,
                 desktopUserAgentData = platform == Platform.OPPO,
+                forumLogin = forumLogin,
+                reloadSignal = reloadSignal,
+                onMainFrameHttpStatus = if (platform == Platform.ZHIDAO) { status ->
+                    pageHttpStatus = status
+                    if (status != null) {
+                        AppLog.warn(context, "login", "ZHIDAO web_http_status=$status")
+                    }
+                } else null,
                 modifier = Modifier.fillMaxSize(),
             )
-            if (verifying) {
+            if (verifying && forumLogin == null) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -1378,6 +1498,32 @@ private fun WebLoginPane(
                     contentAlignment = Alignment.Center,
                 ) {
                     Text("正在读取账号…", style = NumberTiny, color = Ink.muted, fontSize = 12.sp)
+                }
+            }
+        }
+
+        if (platform == Platform.ZHIDAO && pageHttpStatus != null) {
+            Text(
+                if (pageHttpStatus in setOf(403, 567)) {
+                    "登录网页被站点安全策略拦截（$pageHttpStatus）。可用同一手机浏览器核对；浏览器登录态不会自动同步到盒签。若持续被拦截，请联系站点管理员。"
+                } else "登录网页加载失败（$pageHttpStatus），请稍后重新加载。",
+                style = MaterialTheme.typography.bodySmall,
+                color = Ink.error,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+            Row(modifier = Modifier.padding(horizontal = 8.dp)) {
+                TextButton(onClick = {
+                    runCatching { uriHandler.openUri(ZhidaoClient.LOGIN_URL) }
+                        .onFailure { hint = "未找到可打开网页的浏览器" }
+                }) {
+                    Text("浏览器核对", color = Ink.muted)
+                }
+                TextButton(onClick = {
+                    hint = null
+                    lastAttempt = null
+                    reloadSignal += 1
+                }) {
+                    Text("重新加载", color = Ink.muted)
                 }
             }
         }
@@ -1409,13 +1555,18 @@ private fun WebLoginPane(
                     .pressScale(pasteSource, pressedScale = 0.92f)
                     .clip(RoundedCornerShape(999.dp))
                     .background(Ink.surface.copy(alpha = 0.9f))
-                    .clickable(interactionSource = pasteSource) { pasteOpen = true }
+                    .clickable(enabled = !verifying, interactionSource = pasteSource) { pasteOpen = true }
                     .padding(horizontal = 12.dp, vertical = 8.dp),
             )
             Spacer(Modifier.weight(1f))
+            if (onFreshLogin != null && !verifying && !finished) {
+                TextButton(onClick = onFreshLogin, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                    Text("重新登录", color = Ink.muted, fontSize = 12.sp)
+                }
+            }
             val checkSource = remember { MutableInteractionSource() }
             Text(
-                "我已登录",
+                if (verifying && forumLogin != null) "正在核对账号和里程…" else "我已登录",
                 style = MaterialTheme.typography.bodyMedium,
                 color = Ink.onInk,
                 fontWeight = FontWeight.SemiBold,
@@ -1424,7 +1575,7 @@ private fun WebLoginPane(
                     .pressScale(checkSource, pressedScale = 0.94f)
                     .clip(RoundedCornerShape(999.dp))
                     .background(Ink.ink)
-                    .clickable(interactionSource = checkSource) { checkNow() }
+                    .clickable(enabled = !verifying, interactionSource = checkSource) { checkNow() }
                     .padding(horizontal = 16.dp, vertical = 10.dp),
             )
         }
@@ -1447,6 +1598,10 @@ private fun WebLoginPane(
                         Platform.VIVO -> "refresh_token"
                         Platform.ZAIMANHUA -> "lginfo、addinfo 或 token"
                         Platform.OPPO -> "opposhop.cn 域名下的登录 Cookie（整段复制即可）"
+                        Platform.MT -> "MT论坛域名下的登录 Cookie（整段复制即可）"
+                        Platform.FOURK2 -> "4k2.me 域名下的登录 Cookie（整段复制即可）"
+                        Platform.ZHIDAO -> "仅限 www.1wwh.net 的登录 Cookie，不使用旧域名的 Cookie"
+                        Platform.JAVBUS -> "仅限 www.javbus.com 主站论坛的登录 Cookie，请勿使用其他站点的 Cookie"
                         else -> "SESSDATA 和 DedeUserID"
                     } + " 就行。" +
                     if (platform == Platform.NETEASE) "\nMUSIC_U 是 HttpOnly，要从请求头里复制。" else "",
@@ -1469,6 +1624,7 @@ private fun WebLoginPane(
                             Platform.VIVO -> "refresh_token=...; BBS-CSRF-TOKEN=..."
                             Platform.ZAIMANHUA -> "lginfo=...; addinfo=...; token=..."
                             Platform.OPPO -> "source_type=504; s_channel=h5_m; ..."
+                            Platform.MT, Platform.JAVBUS, Platform.FOURK2, Platform.ZHIDAO -> "论坛登录 Cookie（整段复制）"
                             else -> "SESSDATA=...; bili_jct=...; DedeUserID=..."
                         },
                         style = NumberTiny,
@@ -1517,34 +1673,37 @@ private fun WebLoginPane(
                             cookies.containsKey("addinfo") ||
                             cookies.containsKey("token")
                         Platform.OPPO -> cookies.isNotEmpty()
+                        Platform.MT, Platform.JAVBUS, Platform.FOURK2, Platform.ZHIDAO -> DiscuzPage.hasCredential(cookies)
                         else -> cookies.containsKey("SESSDATA") && cookies.containsKey("DedeUserID")
                     }
                     if (!ok) {
                         pasteError = "没找到关键 Cookie，检查是否复制完整"
+                    } else if (platform.rewardsLogin || platform == Platform.ZHIDAO) {
+                        // 统一核实论坛账号；登录奖励平台同时核对当日访问记录。
+                        pasteOpen = false
+                        pasteText = ""
+                        submit(cookies to "", force = true, pasted = true)
                     } else if (platform == Platform.NETEASE ||
                         platform == Platform.WEIBO ||
                         platform == Platform.SMZDM ||
                         platform == Platform.VIVO ||
                         platform == Platform.ZAIMANHUA ||
-                        platform == Platform.OPPO
+                        platform == Platform.OPPO ||
+                        platform == Platform.MT
                     ) {
-                        // MUSIC_U / SUB / sess / vivo / 再漫画的会话 Cookie 不能当账号 id：先查账号信息，再交给上层落库
+                        // 会话 Cookie 不能当账号 id：包括 MT论坛，必须先查到稳定账号信息再落库。
                         scope.launch {
                             val resolved = auth.resolve(platform, cookies)
                             if (resolved == null) {
                                 pasteError = "这个 Cookie 读不到账号，可能已经失效"
                             } else {
                                 pasteOpen = false
-                                onLoggedIn(resolved.cookies, resolved.accountId, resolved.displayName)
+                                onAuthenticated(resolved)
                             }
                         }
                     } else {
                         pasteOpen = false
-                        onLoggedIn(
-                            cookies,
-                            auth.accountId(platform, cookies) ?: "unknown",
-                            null,
-                        )
+                        onAuthenticated(PlatformAuth(cookies, auth.accountId(platform, cookies) ?: "unknown"))
                     }
                 },
                 secondary = "取消",
@@ -1614,6 +1773,9 @@ private fun LoginWebView(
      * 否则首屏就已经按移动版渲染完了。这里用 [WebViewCompat.addDocumentStartJavaScript]。
      */
     desktopUserAgentData: Boolean = false,
+    forumLogin: JavBusWebLogin? = null,
+    reloadSignal: Int = 0,
+    onMainFrameHttpStatus: ((Int?) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     var web by remember { mutableStateOf<WebView?>(null) }
@@ -1622,6 +1784,10 @@ private fun LoginWebView(
     // vivo：通行证显示「账号中心」说明已经登录，但社区的会话 Cookie 还没下发。
     // 记一下跳转次数，回社区页走一次「社区 → 通行证 → 跳回社区」；别无限来回。
     var vivoHops by remember { mutableIntStateOf(0) }
+    LaunchedEffect(reloadSignal) {
+        // 回到最初的登录 GET，避免重放错误页之前可能发生的表单 POST。
+        if (reloadSignal > 0) web?.loadUrl(url)
+    }
     AndroidView(
         // 等 WebView 真正量出尺寸再加载：页面在 attach 之前拿到的视口高度是 0，
         // B 站 H5 会拿这个 0 去算布局，底部协议文字就会叠到登录按钮上。
@@ -1675,6 +1841,26 @@ private fun LoginWebView(
                     }
                 }
                 webViewClient = object : WebViewClient() {
+                    override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+                        forumLogin?.started()
+                        onMainFrameHttpStatus?.invoke(null)
+                    }
+
+                    override fun onPageCommitVisible(view: WebView, url: String?) {
+                        forumLogin?.visible(url)
+                    }
+
+                    override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
+                        if (request.isForMainFrame) {
+                            forumLogin?.failed(response.statusCode)
+                            onMainFrameHttpStatus?.invoke(response.statusCode)
+                        }
+                    }
+
+                    override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                        if (request.isForMainFrame) forumLogin?.failed(error.errorCode)
+                    }
+
                     // bilibili://、intent:// 这类深链在 WebView 里打不开，拦掉别让页面报错
                     override fun shouldOverrideUrlLoading(
                         view: WebView,
@@ -1686,6 +1872,7 @@ private fun LoginWebView(
 
                     override fun onPageFinished(view: WebView, url: String?) {
                         canGoBack = view.canGoBack()
+                        forumLogin?.visible(url)
                         // 桌面视口：把页面自己的 viewport meta 改成桌面宽度，
                         // 布局就会按电脑版排版；再用 initial-scale 把整页缩进屏幕。
                         // 实测这版 WebView 只有 initial-scale 能决定缩放（概览模式不生效），
@@ -1836,10 +2023,12 @@ private fun LoginWebView(
                         canGoBack = view.canGoBack()
                     }
                 }
+                forumLogin?.attach(JavBusWebLogin.VisibleBrowser(this))
                 web = this
             }
         },
         onRelease = { view ->
+            forumLogin?.attach(null)
             view.stopLoading()
             view.destroy()
         },

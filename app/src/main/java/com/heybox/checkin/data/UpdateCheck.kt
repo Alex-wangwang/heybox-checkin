@@ -87,10 +87,7 @@ internal fun decodeUpdateInfo(raw: String?): UpdateInfo? {
 object UpdateCheck {
 
     /** Releases 最新页：检查失败（墙、限流）时也让用户能手动打开。 */
-    const val RELEASES_URL = "https://github.com/huututu939/heybox-checkin/releases/latest"
-
-    /** 同一份安装包在国内的镜像页；Gitee 的接口与直链都不经过 GitHub。 */
-    internal const val GITEE_RELEASES_URL = "https://gitee.com/hututu00/heybox-checkin/releases/latest"
+    const val RELEASES_URL = "https://github.com/Alex-wangwang/heybox-checkin/releases/latest"
 
     /**
      * 自动检查的最小间隔。
@@ -121,11 +118,7 @@ object UpdateCheck {
     }
 
     private const val API =
-        "https://api.github.com/repos/huututu939/heybox-checkin/releases/latest"
-
-    /** Gitee 的 Release 接口，公开仓库可匿名读；国内直连比 GitHub 稳。 */
-    private const val GITEE_API =
-        "https://gitee.com/api/v5/repos/hututu00/heybox-checkin/releases/latest"
+        "https://api.github.com/repos/Alex-wangwang/heybox-checkin/releases/latest"
 
     /**
      * 更新检查的备用线路。直连 api.github.com 在国内时通时不通，
@@ -136,18 +129,16 @@ object UpdateCheck {
         "https://ghproxy.net/",
     )
 
-    /** 每个来源带自己的「Release 页面」兜底：Gitee 的接口响应里没有 html_url。 */
-    private data class Source(val url: String, val page: String)
+    /** 每个来源带自己的「Release 页面」兜底，兼容缺少 html_url 的响应。 */
+    internal data class Source(val url: String, val page: String)
 
     /**
      * 并发查所有来源，取版本号最高的那条。
      *
-     * 发布时先建 GitHub Release、再同步 Gitee，两边可能有几分钟不同步；
-     * 「先到先用」会在这段时间里把旧版本当成最新，所以这里按版本号取最大。
-     * 同版本时优先排在前面的 Gitee：下载直链在国内更快。
+     * 备用镜像可能暂时缓存旧响应，因此按版本号取最大；同版本优先 GitHub 直连。
+     * 所有线路都读取自用 fork，不从原作者发布源混入不同包名与签名的安装包。
      */
-    private val SOURCES = listOf(
-        Source(GITEE_API, GITEE_RELEASES_URL),
+    internal val SOURCES = listOf(
         Source(API, RELEASES_URL),
     ) + API_MIRRORS.map { Source(it + API, RELEASES_URL) }
 
@@ -176,7 +167,7 @@ object UpdateCheck {
         }
     }
 
-    /** 版本最高者胜；同版本时保留来源序号更小的那条（Gitee 排在 GitHub 前面）。 */
+    /** 版本最高者胜；同版本时保留来源序号更小的那条（GitHub 直连排在镜像前面）。 */
     internal fun pickNewest(items: List<Pair<Int, UpdateInfo>>): UpdateInfo? {
         var best: UpdateInfo? = null
         var bestIndex = Int.MAX_VALUE
@@ -266,7 +257,7 @@ object UpdateCheck {
         return items
     }
 
-    /** [latest] 是否比 [current] 新。两边的 `v` 前缀、缺省段、`-beta` 后缀都能处理。 */
+    /** [latest] 是否比 [current] 新；自用版同基线按 `-qm.N` 修订号比较，其余后缀沿用旧规则。 */
     internal fun isNewer(latest: String, current: String): Boolean = compare(latest, current) > 0
 
     internal fun compare(a: String, b: String): Int {
@@ -276,7 +267,7 @@ object UpdateCheck {
             val diff = left.getOrElse(i) { 0 }.compareTo(right.getOrElse(i) { 0 })
             if (diff != 0) return diff
         }
-        return 0
+        return personalRevision(a).compareTo(personalRevision(b))
     }
 
     /**
@@ -308,6 +299,11 @@ object UpdateCheck {
 
     private fun segments(v: String): List<Int> =
         v.trim().removePrefix("v").substringBefore('-').split('.').map { it.toIntOrNull() ?: 0 }
+
+    private val PERSONAL_VERSION = Regex("^v?\\d+(?:\\.\\d+)*-qm\\.(\\d+)$")
+
+    private fun personalRevision(v: String): Int =
+        PERSONAL_VERSION.matchEntire(v.trim())?.groupValues?.get(1)?.toIntOrNull() ?: 0
 
     /**
      * 登录失败文案里出现这些词，基本就是包太旧，而不是网络或验证码的问题。

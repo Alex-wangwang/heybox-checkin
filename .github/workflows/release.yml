@@ -13,6 +13,8 @@ concurrency:
 
 jobs:
   release:
+    # 自用 fork 默认由本地已签名产物发布；配置 Secrets 后才可显式启用 CI 签名。
+    if: github.repository == 'Alex-wangwang/heybox-checkin' && vars.ENABLE_RELEASE_CI == 'true'
     name: Build signed APK & publish
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -87,7 +89,7 @@ jobs:
         env:
           # 签名证书指纹是公开信息：写在这里是为了「签错证书」能被当场发现，
           # 而不是发出去后用户覆盖安装失败
-          EXPECTED_CERT_SHA256: "7975c9563df462a26e70a575a7b3d5bb82c003f7e439ba8699074caf11d07d95"
+          EXPECTED_CERT_SHA256: "0709f1e45ad6e0e670ff73ac9776139ee0d4c20581d84b446a54cb8741c720b8"
         run: |
           APK=app/build/outputs/apk/release/app-release.apk
           test -f "$APK"

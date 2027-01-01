@@ -13,6 +13,99 @@ import org.junit.Test
 class AppLogRedactTest {
 
     @Test
+    fun `论坛积分提示中的账号和明细不进入诊断`() {
+        val source = "demo_creditnotice=0D0D1D0D0D0D0D0D0D424242; demo_creditbase=0D7D1234; " +
+            "demo_creditrule=login-debug-value " + """{"demo_creditnotice":"0D424242","demo_creditbase":"0D1234"}"""
+        val safe = AppLog.redact(source)
+        assertTrue(safe.contains("demo_creditnotice"))
+        assertFalse(safe.contains("424242"))
+        assertFalse(safe.contains("1234"))
+        assertFalse(safe.contains("login-debug-value"))
+    }
+
+    @Test
+    fun `MT论坛 formhash 的 query 和 JSON 值脱敏且保留字段名`() {
+        val text = "/sign?formhash=query-secret&operation=qiandao " +
+            """{"formhash":"json-secret","discuz_uid":123456,"status":"ok"}"""
+        val redacted = AppLog.redact(text)
+
+        listOf("query-secret", "json-secret", "123456").forEach { assertFalse(redacted.contains(it)) }
+        assertTrue(redacted.contains("formhash=<脱敏>&operation=qiandao"))
+        assertTrue(redacted.contains("\"formhash\":\"<脱敏>\""))
+        assertTrue(redacted.contains("\"status\":\"ok\""))
+    }
+
+    @Test
+    fun `MT论坛隐藏 formhash 任意属性顺序和引号都只覆盖 value`() {
+        val inputs = listOf(
+            """<input type="hidden" name="formhash" value="first-secret">""" to
+                """<input type="hidden" name="formhash" value="<脱敏>">""",
+            "<INPUT value='second-secret' disabled NAME = 'FORMHASH' type=hidden />" to
+                "<INPUT value='<脱敏>' disabled NAME = 'FORMHASH' type=hidden />",
+            "<input\nvalue=third-secret name=formhash/>" to
+                "<input\nvalue=<脱敏> name=formhash/>",
+            """<input data-note="a > b" value="fourth-secret" name="formhash">""" to
+                """<input data-note="a > b" value="<脱敏>" name="formhash">""",
+        )
+
+        inputs.forEach { (input, expected) -> assertEquals(expected, AppLog.redact(input)) }
+    }
+
+    @Test
+    fun `普通 input 和属性内容里的 name 字样不会被误当 formhash 字段`() {
+        val text = """<input name="operation" value="qiandao"><input data-name="formhash" value="visible">""" +
+            """<input title=" name='formhash' " value="ordinary">"""
+
+        assertEquals(text, AppLog.redact(text))
+    }
+
+    @Test
+    fun `Discuz 任意站点前缀的 auth 和 saltkey Cookie 值脱敏`() {
+        val text = "AbC_2132_auth=auth-secret; AbC_2132_saltkey=salt-secret; theme=dark\n" +
+            "other_auth = 'quoted-secret'; PREFIX_saltkey=\"double-secret\"; operation=qiandao"
+        val redacted = AppLog.redact(text)
+
+        listOf("auth-secret", "salt-secret", "quoted-secret", "double-secret")
+            .forEach { assertFalse(redacted.contains(it)) }
+        assertTrue(redacted.contains("AbC_2132_auth=<脱敏>; AbC_2132_saltkey=<脱敏>; theme=dark"))
+        assertTrue(redacted.contains("other_auth = '<脱敏>'"))
+        assertTrue(redacted.contains("PREFIX_saltkey=\"<脱敏>\"; operation=qiandao"))
+    }
+
+    @Test
+    fun `Discuz Cookie 的 JSON 表达同样脱敏`() {
+        val text = """{"AbC_2132_auth":"auth-secret","ABC_2132_saltkey":"salt-secret","status":"ok"}"""
+
+        assertEquals(
+            """{"AbC_2132_auth":"<脱敏>","ABC_2132_saltkey":"<脱敏>","status":"ok"}""",
+            AppLog.redact(text),
+        )
+    }
+
+    @Test
+    fun `MT论坛 discuz_uid 脚本变量脱敏但保留引号和其它变量`() {
+        val text = "<script>var discuz_uid = '246810'; discuz_uid=\"135790\"; " +
+            "discuz_uid=987654; discuz_boardid=7; other_discuz_uid=42;</script>"
+        val redacted = AppLog.redact(text)
+
+        assertEquals(
+            "<script>var discuz_uid = '<脱敏>'; discuz_uid=\"<脱敏>\"; " +
+                "discuz_uid=<脱敏>; discuz_boardid=7; other_discuz_uid=42;</script>",
+            redacted,
+        )
+    }
+
+    @Test
+    fun `MT论坛 HTML 先整体脱敏再截断不会泄露隐藏字段片段`() {
+        val body = "A".repeat(1_300) +
+            """<input value="csrf-secret-value" name="formhash">""" + "B".repeat(1_300)
+        val summary = AppLog.summarizeBody(body)
+
+        assertTrue(summary.contains("已省略"))
+        assertFalse(summary.contains("csrf-secret"))
+    }
+
+    @Test
     fun `query 参数里的凭据被替换`() {
         val text = "https://api.xiaoheihe.cn/task/list_v2/?heybox_id=100000777&pkey=abcdef&hkey=xyz&nonce=n1"
         val redacted = AppLog.redact(text)

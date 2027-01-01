@@ -39,6 +39,7 @@ import kotlinx.coroutines.delay
 import com.heybox.checkin.core.DeviceInfo
 import com.heybox.checkin.core.HeyboxConfig
 import com.heybox.checkin.core.SessionInfo
+import com.heybox.checkin.core.platform.PlatformAuth
 import com.heybox.checkin.core.platform.PlatformAuthenticator
 import com.heybox.checkin.core.platform.mihoyo.MihoyoGame
 import com.heybox.checkin.data.AccountEntry
@@ -412,6 +413,42 @@ private fun previewAccountEntries(): List<AccountEntry> = listOf(
         paused = false,
         hasCredentials = true,
     ),
+    AccountEntry(
+        ref = AccountRef(Platform.FOURK2, 0),
+        label = "社区用户",
+        platform = Platform.FOURK2,
+        slot = 0,
+        expired = false,
+        paused = false,
+        hasCredentials = true,
+    ),
+    AccountEntry(
+        ref = AccountRef(Platform.ZHIDAO, 0),
+        label = "漫画读者",
+        platform = Platform.ZHIDAO,
+        slot = 0,
+        expired = false,
+        paused = false,
+        hasCredentials = true,
+    ),
+    AccountEntry(
+        ref = AccountRef(Platform.JAVBUS, 0),
+        label = "里程旅人",
+        platform = Platform.JAVBUS,
+        slot = 0,
+        expired = false,
+        paused = false,
+        hasCredentials = true,
+    ),
+    AccountEntry(
+        ref = AccountRef(Platform.MT, 0),
+        label = "论坛用户",
+        platform = Platform.MT,
+        slot = 0,
+        expired = false,
+        paused = false,
+        hasCredentials = true,
+    ),
 )
 
 /**
@@ -422,10 +459,9 @@ private fun previewAccountEntries(): List<AccountEntry> = listOf(
 private fun registerPlatformAccount(
     context: Context,
     platform: Platform,
-    cookies: Map<String, String>,
-    accountId: String,
-    displayName: String?,
+    auth: PlatformAuth,
 ): AccountRef? {
+    val (cookies, accountId, displayName, visit) = auth
     val store = com.heybox.checkin.data.PlatformStore(context)
     val slot = AccountRegistry.freeSlot(context, platform) ?: return null
     val ref = store.upsert(
@@ -437,7 +473,10 @@ private fun registerPlatformAccount(
     store.saveCookies(ref, cookies, displayName)
     // 重新登录后，上一次记的到期时间不再作数
     store.clearExpiresAt(ref)
-    if (!AccountRegistry.ranToday(context, ref)) {
+    if (visit != null) {
+        store.saveLoginVisit(ref, visit)
+        if (SessionStore(context).scheduledEnabled()) Scheduler.scheduleNext(context, ref)
+    } else if (!AccountRegistry.ranToday(context, ref)) {
         Scheduler.scheduleNext(context, ref)
     }
     return ref
@@ -613,6 +652,22 @@ private fun platformPreview(
             rewards = mapOf("signed" to 1L, "points" to 5L, "days" to 12L)
             summary = "OPPO商城 签到成功 · +5 积分 · 累计 12 天 · 积分余额 268"
         }
+        Platform.FOURK2 -> {
+            rewards = mapOf("money_add" to 1L, "money_balance" to 65L)
+            summary = "4k2社区 今日已签到 · 金钱 +1 · 金钱余额 65"
+        }
+        Platform.ZHIDAO -> {
+            rewards = mapOf("signed" to 1L, "points_add" to 7L)
+            summary = "知道漫画 今日已签到 · 积分 +7"
+        }
+        Platform.JAVBUS -> {
+            rewards = mapOf("mileage_add" to 1L, "mileage_balance" to 82L, "money_balance" to 10L)
+            summary = "老司机论坛 今日已访问 · 里程 +1 · 里程余额 82 · 金钱余额 10"
+        }
+        Platform.MT -> {
+            rewards = mapOf("signed" to 1L, "days" to 12L)
+            summary = "MT论坛 签到成功 · 累计签到 12 天"
+        }
     }
     return (40 downTo 0).map { daysAgo ->
         if (missed && daysAgo <= 2) {
@@ -635,11 +690,23 @@ private fun platformPreview(
                         "lottery" to "skipped",
                         "buddy" to "finish",
                     )
+                } else if (platform == Platform.FOURK2) {
+                    mapOf("daylogin" to "finish")
+                } else if (platform == Platform.JAVBUS) {
+                    mapOf("visit" to "finish")
+                } else if (platform == Platform.ZHIDAO) {
+                    mapOf("checkin" to "finish")
                 } else {
                     emptyMap()
                 },
                 // 每天的数要有点起伏：全一样的话走势图就是一把梳子，看不出任何信息
-                rewards = rewards.mapValues { (_, value) -> value + (daysAgo % 5) },
+                rewards = if (platform == Platform.FOURK2) {
+                    rewards + ("money_balance" to 65L - daysAgo)
+                } else if (platform == Platform.JAVBUS) {
+                    rewards + ("mileage_balance" to 82L - daysAgo)
+                } else if (platform == Platform.ZHIDAO) {
+                    rewards + ("points_add" to 5L + daysAgo % 6)
+                } else rewards.mapValues { (_, value) -> value + (daysAgo % 5) },
                 // B 币余额：记录页照着小黑盒的 H 币那样画一条余额走势
                 balance = when (platform) {
                     Platform.BILIBILI -> 300L + (40 - daysAgo) * 4L
@@ -648,6 +715,8 @@ private fun platformPreview(
                     Platform.BAIDUPAN -> 1_200L + (40 - daysAgo) * 10L
                     Platform.WORKBUDDY -> 400L + (40 - daysAgo) * 4L
                     Platform.OPPO -> 200L + (40 - daysAgo) * 2L
+                    Platform.JAVBUS -> 82L - daysAgo
+                    Platform.FOURK2 -> 65L - daysAgo
                     else -> null
                 },
             )
@@ -1104,9 +1173,9 @@ private fun App(
                 PlatformLoginScreen(
                     platform = platform,
                     onBack = { addPlatform = null },
-                    onLoggedIn = { cookies, accountId, displayName ->
+                    onAuthenticated = { auth ->
                         val firstAccount = !store.onboardingDone() && accounts.isEmpty()
-                        val ref = registerPlatformAccount(context, platform, cookies, accountId, displayName)
+                        val ref = registerPlatformAccount(context, platform, auth)
                         if (firstAccount && ref != null) {
                             // 首账号是新平台时也走一遍就绪检查：权限、自启动、试跑
                             // 对 B 站/贴吧/米游社用户同样必要，不能只给小黑盒
@@ -1133,6 +1202,7 @@ private fun App(
                     if (!previewReady) {
                         if (autoSign) {
                             store.setScheduled(true)
+                            readyRef?.takeIf { it.platform.rewardsLogin }?.let { Scheduler.scheduleNext(context, it) }
                         } else {
                             store.setScheduled(false)
                             Scheduler.cancelAll(context)
@@ -1193,9 +1263,9 @@ private fun App(
                             addPlatform = platform
                         }
                     },
-                    onLoggedInPlatform = { platform, cookies, accountId, displayName ->
+                    onLoggedInPlatform = { platform, auth ->
                         val firstAccount = !store.onboardingDone() && accounts.isEmpty()
-                        val ref = registerPlatformAccount(context, platform, cookies, accountId, displayName)
+                        val ref = registerPlatformAccount(context, platform, auth)
                         if (firstAccount && ref != null) {
                             if (!AccountRegistry.ranToday(context, ref)) Scheduler.scheduleNext(context, ref)
                             readyRef = ref

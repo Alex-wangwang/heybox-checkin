@@ -49,8 +49,7 @@ internal enum class BoardGroup(val label: String) {
 /**
  * 把账号按状态分组，组内保持用户排好的顺序。
  *
- * @param recentDone 刚完成、还留在原地收窄的那几个——
- *   它们暂时算「待签到」，等收窄动画播完再挪进「已完成」。
+ * @param recentDone 刚完成的账号暂时留在「待签到」，等完成动画播完再移入「已完成」。
  */
 internal fun groupAccounts(
     entries: List<AccountEntry>,
@@ -62,7 +61,7 @@ internal fun groupAccounts(
     entries.forEach { entry ->
         val kind = states[entry.ref]?.kind
         val group = if (kind == AccountState.DONE && entry.ref in recentDone) {
-            // 刚签完：还在原地收窄，别急着把它挪走
+            // 刚签完：原位展示结果后再挪走。
             BoardGroup.PENDING
         } else {
             BoardGroup.of(kind)

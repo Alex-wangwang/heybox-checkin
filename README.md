@@ -1,10 +1,12 @@
-# 盒签
+# 盒签 · 自用版
 
 多平台每日自动签到 · Android 原生 · 协议层直调官方接口
 
+> 本仓库是 [huututu939/heybox-checkin](https://github.com/huututu939/heybox-checkin) 的个人维护 fork，日常开发使用 `personal` 分支。基于上游 2.13.0，新增 [MT论坛](docs/MT_FORUM.md)、[老司机论坛（JavBus）](docs/JAVBUS.md)、[4k2社区](docs/4K2.md) 和 [知道漫画](docs/ZHIDAO.md)，并提供独立包名与签名的自用正式版。
+
 ![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)
-![Release](https://img.shields.io/github/v/release/huututu939/heybox-checkin?label=release)
-![CI](https://github.com/huututu939/heybox-checkin/actions/workflows/android.yml/badge.svg)
+![Release](https://img.shields.io/github/v/release/Alex-wangwang/heybox-checkin?label=release)
+![CI](https://github.com/Alex-wangwang/heybox-checkin/actions/workflows/android.yml/badge.svg?branch=personal)
 ![License](https://img.shields.io/badge/license-MIT-yellow)
 
 每天在你设定的时段里随机挑一个时刻，把已添加平台的签到一次跑完。跑完给你一条通知，平时不用打开 App。
@@ -37,8 +39,12 @@
 | 百度网盘 | 百度账号网页登录 | 成长值签到（超级会员）、每日答题、PC 积分签到 |
 | WorkBuddy | 官方授权页登录 | 每日签到领积分，并领取成长中心里已完成任务的奖励、礼包、补登与兑换 |
 | OPPO商城 | 网页登录 | 每日签到领积分，累计签到到档位时领券 |
+| MT论坛（实验性） | 官方网页登录或粘贴 Cookie | 每日签到，读取累计签到天数；[使用说明](docs/MT_FORUM.md) |
+| 老司机论坛（JavBus，实验性） | 网页登录或粘贴 Cookie | 每日登录访问，读取里程和金钱余额；[使用说明](docs/JAVBUS.md) |
+| 4k2社区（实验性） | 网页登录或粘贴 Cookie | 核对每天登录的金钱 +1 及金钱余额；[使用说明](docs/4K2.md) |
+| 知道漫画（实验性） | 官方网页登录或粘贴 Cookie | 每日签到时选择心情并确认，按个人当日记录核对积分奖励；[使用说明](docs/ZHIDAO.md) |
 
-每个平台最多 2 个账号，共 36 个位置。只做每日签到与上面列出的日常，不发帖、不评论、不做任何社区行为。
+22 个平台，每个平台最多 2 个账号，共 44 个位置。只做每日签到与上面列出的日常，不发帖、不评论、不做任何社区行为。
 
 ## 截图
 
@@ -54,13 +60,14 @@
 
 ## 下载安装
 
-到 [最新 Release](https://github.com/huututu939/heybox-checkin/releases/latest) 下载 `app-release.apk`，允许「安装未知来源应用」后侧载。
+到 [自用版最新 Release](https://github.com/Alex-wangwang/heybox-checkin/releases/latest) 下载 `app-release.apk`，允许「安装未知来源应用」后侧载。附件 `app-release.apk.sha256` 提供文件校验值。
 
-国内网络可直接用 [Gitee 镜像](https://gitee.com/hututu00/heybox-checkin/releases/latest)：同一个安装包，SHA-256 与 GitHub 一致。
+应用内「关于 → 检查更新」读取本 fork 的 GitHub Release，备用线路代理同一来源。原作者的 GitHub / Gitee 安装包不包含本分支新增的四个平台，请从本仓库下载。
 
 - 需要 Android 8.0 及以上
 - 长期挂着跑的话建议插电，并关掉系统对它的省电限制
-- debug 包与 release 包签名不同，不能互相覆盖安装
+- 本分支正式包 `com.heybox.qm`，测试包 `com.heybox.qm.debug`，可与官方原版及彼此共存，账号与数据分别保存
+- 从测试包转入正式版：先在测试包「设置 → 数据与备份 → 换机迁移」导出带口令的加密迁移包，再在正式版同一入口导入；确认账号、记录与设置后再决定是否保留测试包。安装正式版不会自动读取测试包的数据
 
 各版本的更新说明见 [docs/release-notes/](docs/release-notes/)。
 
@@ -80,7 +87,7 @@
 - **记录可读、可带走**：一年历史按月切换，连续签到天数、本月完成一眼可见；点日期看当天明细；每天奖励的柱子可以点选，看那天的数值和日期；设置里「导出签到记录」生成 CSV，走系统分享，Excel 直接打开不乱码
 - **推送可选**：签到结果也能推到企业微信、钉钉或飞书群，三个渠道各自独立开关；地址与加签密钥只存在本机
 - **公告收件箱**：今日页右上角的信封，点进去是全屏公告页；打开 App 自动拉取，有新公告时显示小红点
-- **有问题先自检**：设置里「运行状态」可看下次执行、今天进度和近 7 天成功率，「运行自检」一次检查登录、通知、电池、精确闹钟、看门狗与各平台登录态；常见现象到「设置 → 帮助 → 常见问题」按分类查处理办法；还解决不了就到「关于 → 遇到问题」生成诊断包，环境、自检、最近日志和 14 天记录一次打包（凭据已脱敏）
+- **有问题先自检**：设置里「运行状态」可看下次执行、今天进度和近 7 天成功率，「运行自检」一次检查登录、通知、电池、精确闹钟、看门狗与支持只读探测的平台登录态；常见现象到「设置 → 帮助 → 常见问题」按分类查处理办法；还解决不了就到「关于 → 遇到问题」生成诊断包，环境、自检、最近日志和 14 天记录一次打包（凭据已脱敏）
 - **两套外观**：夜间 / 白天，可跟随系统；4×1 与 2×2 桌面小组件
 - **桌面直接签**：下拉通知栏的快捷设置里放一个「盒签」磁贴，随时看今天的进度，点一下就把还没签的签掉；长按桌面图标还有立即执行、运行状态、签到记录三个快捷入口
 
@@ -108,6 +115,10 @@
 | 再漫画 | 再漫画官方网页登录：账号密码、手机验证码或 QQ / 微博登录 |
 | 起点读书 | 从起点读书 App 的「福利中心」抓包一次，粘贴 QDInfo / SDKSign / ywkey / ywguid 四项凭据；ywkey 过期后需要重新抓 |
 | OPPO商城 | OPPO 账号官方网页登录（手机号 + 短信验证码）；任意手机号都能注册 OPPO 账号 |
+| MT论坛 | 在论坛官方网页完成登录，或粘贴论坛域名下的整段登录 Cookie；读取到服务端账号 UID 后才会保存 |
+| 老司机论坛 | 在 [主站论坛](https://www.javbus.com/forum/) 登录，盒签会核对个人积分。旧站账号在原位置点「重登」一次即可，保留历史和设置 |
+| 4k2社区 | 在 [4k2.me](https://4k2.me/) 登录，盒签自动核对当天的「每天登录」金钱奖励 |
+| 知道漫画 | 在 [www.1wwh.net](https://www.1wwh.net/) 官方网页完成登录；凭据只用于该域名，不与可能的旧域名混用 |
 
 登录带「新设备」标记，会把手机端对应 App 挤下线一次，重新登录手机端即可。
 
@@ -135,6 +146,10 @@
 | 签到成功但奖励没到账 | 先看「设置 → 工具 → 奖励对账」：小黑盒 / B 站 / 天翼云盘 / 什么值得买 / 夸克网盘会自动核对，连续两天没到账会提醒；其余平台没有可读的余额或流水，只能以平台 App 为准 |
 | 提示需要人机验证 | 小黑盒：打开小黑盒 App 手动签一次。米游社社区打卡：是风控不是掉登录，到米游社 App 手动完成一次酒馆打卡并过掉弹窗验证即可恢复；重新扫码和反复重试都没用 |
 | 某个平台一直失败 | 先看通知里写的是哪一类问题；「登录」类进对应账号详情重登；「验证」类去平台官方 App 手动签一次 |
+| MT论坛提示状态无法识别或结果未确认 | 状态无法识别时盒签没有提交；若已尝试提交但结果未确认，请先到论坛签到页核对。需要验证时请在网页完成，详见 [MT论坛说明](docs/MT_FORUM.md) |
+| 老司机论坛已访问，没显示里程 +1 | 余额不等于每日奖励。只有本次明确收到登录奖励时才显示新增里程；自检跳过该论坛，见 [使用说明](docs/JAVBUS.md) |
+| 4k2社区今日登录奖励未确认 | 核对「我的积分」或「积分记录 → 系统奖励」中的「每天登录」，稍后点「立即重试」。[使用说明](docs/4K2.md) |
+| 知道漫画签到结果未确认 | 先到本站「每日签到 → 我的签到」核对当天记录；已尝试提交后未确认时，不要连续点击执行。见 [使用说明](docs/ZHIDAO.md) |
 | 某天完全没跑 | 多半是后台被杀，到「设置 → 工具 → 保活向导」按机型检查 |
 | 首页显示「登录已过期」 | 点重新登录，历史与定时不会丢 |
 | 打开 App 没看到更新检查 | 成功检查后 6 小时内不重复；到「关于 → 检查更新」可立即查，下方会显示上次自动检查时间 |
@@ -157,7 +172,7 @@
 | Android SDK | Platform 37.2 及对应 build-tools（缺平台包时 Gradle 会自动下载） |
 | Gradle | 9.9.2（使用仓库自带的 wrapper，无需额外安装） |
 
-应用 `minSdk 26`、`targetSdk 36`，包名 `com.heybox.checkin`。使用 Android Studio 打开仓库根目录，同步完成后即可运行。
+应用 `minSdk 26`、`targetSdk 36`。本分支 release 安装包名为 `com.heybox.qm`，debug、benchmark 及 Baseline Profile 采集构建为 `com.heybox.qm.debug`；源码 namespace 保留 `com.heybox.checkin`。使用 Android Studio 打开仓库根目录，同步完成后即可运行。
 
 在 `local.properties` 中指定 SDK 路径（Windows 下用正斜杠，反斜杠需转义）：
 
@@ -182,10 +197,10 @@ sdk.dir=/path/to/Android/Sdk
 debug 包支持预览参数，无需登录、不改动本地数据即可直接打开指定界面（release 包中这些参数关闭）：
 
 ```bash
-adb shell am start -n com.heybox.checkin/.ui.MainActivity --ez preview_home true
-adb shell am start -n com.heybox.checkin/.ui.MainActivity --ez preview_running true
-adb shell am start -n com.heybox.checkin/.ui.MainActivity --es preview_tab settings
-adb shell am start -n com.heybox.checkin/.ui.MainActivity --es preview_platform bilibili
+adb shell am start -n com.heybox.qm.debug/com.heybox.checkin.ui.MainActivity --ez preview_home true
+adb shell am start -n com.heybox.qm.debug/com.heybox.checkin.ui.MainActivity --ez preview_running true
+adb shell am start -n com.heybox.qm.debug/com.heybox.checkin.ui.MainActivity --es preview_tab settings
+adb shell am start -n com.heybox.qm.debug/com.heybox.checkin.ui.MainActivity --es preview_platform bilibili
 ```
 
 可用的预览参数：`preview_home`、`preview_accounts`、`preview_running`、`preview_motion`、`preview_tab`（Today / Record / Settings）、`preview_platform`（bilibili / tieba / smzdm …）、`preview_login`、`preview_expired`、`preview_welcome`、`preview_ready`、`preview_glass`、`preview_inbox`、`preview_report`、`preview_audit`、`preview_migration`、`preview_keepalive`。
@@ -196,7 +211,7 @@ adb shell am start -n com.heybox.checkin/.ui.MainActivity --es preview_platform 
 ANDROID_SERIAL=emulator-5554 ./gradlew connectedDebugAndroidTest
 ```
 
-`connected*` 任务只允许在模拟器上运行：它会把调试测试包安装到所有已连接的设备上，若与设备上已有 release 包的签名不一致，会先卸载原包并清除账号、凭据与设置。构建在检测到真机时会直接失败，可通过 `ANDROID_SERIAL=<模拟器序列>` 指定目标设备。界面断言位于 `app/src/androidTest/`。
+`app` 的 `connected*` 任务只允许在模拟器上运行：正式包与测试包已隔离，但测试安装仍可能替换同包名的旧测试版本。构建在检测到真机时会直接失败，可通过 `ANDROID_SERIAL=<模拟器序列>` 指定目标设备。此保护不自动覆盖 `baselineprofile` 模块，性能采集也须先明确指定模拟器。界面断言位于 `app/src/androidTest/`。
 
 ### 出正式包
 
@@ -245,6 +260,8 @@ keyPassword=密钥密码
 
 本项目以 **MIT License** 发布，完整文本见 [LICENSE](LICENSE)。
 
+MT论坛和老司机论坛的请求路径与字段参考 `qd-today/templates` 的公开 HAR；本项目自行实现 Kotlin 解析与状态判定，老司机论坛网页登录用本地脚本读取当前个人积分页的必要字段。知道漫画先检索同一模板快照，未找到本站模板；其他站点的同名插件仅作为流程参考，实际参数与判定依据本站可见页面。该来源的许可情况单独记录于 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md#协议流程参考)，未将其列入下列 MIT 移植项目。
+
 小黑盒的签到与分享流程、请求签名、设备指纹实现参考并移植自 [`Cansiny0320/heybox-daily`](https://github.com/Cansiny0320/heybox-daily)（MIT）与 [`XiaHouSheng/heybox-core`](https://github.com/XiaHouSheng/heybox-core)（MIT）；贴吧、网易云音乐的登录态判定与签到流程参考 [`Sitoi/dailycheckin`](https://github.com/Sitoi/dailycheckin)（MIT）；米游社的 DS 签名与游戏签到接口参考 [`seriaati/genshin.py`](https://github.com/seriaati/genshin.py)（MIT）、[`Womsxd/MihoyoBBSTools`](https://github.com/Womsxd/MihoyoBBSTools)（MIT）与 [`Marchen-orz/MiyoQian`](https://github.com/Marchen-orz/MiyoQian)（MIT）；森空岛的 cred / sign 流程参考 [`GuGuMur/nonebot-plugin-skland-arksign`](https://github.com/GuGuMur/nonebot-plugin-skland-arksign)（MIT）；库街区的鸣潮活动签到参考 [`NameHitherto/browser-checkin`](https://github.com/NameHitherto/browser-checkin)（MIT）；米游社社区打卡的 BBS 接口与 DS 参考 [`Womsxd/MihoyoBBSTools`](https://github.com/Womsxd/MihoyoBBSTools)（MIT）与 [`Marchen-orz/MiyoQian`](https://github.com/Marchen-orz/MiyoQian)（MIT）；杉果的签到接口按官网任务中心的公开请求实现；微博的超话列表与签到按网页端公开请求实现；天翼云盘的扫码登录、换会话与续期参考并移植自 [`wes-lin/cloud189-sdk`](https://github.com/wes-lin/cloud189-sdk)（MIT）；什么值得买的 App 签到签名与 `sk` 生成参考并移植自 [`hex-ci/smzdm_script`](https://github.com/hex-ci/smzdm_script)（MIT）；夸克网盘的扫码登录与凭据计算参考并移植自 [`nircikt/magpie-kbot`](https://github.com/nircikt/magpie-kbot)（MIT）；vivo 社区的签到接口按官网社区页的公开请求实现；再漫画的网页登录与签到流程参考 [`WeMingT/zaimanhua-auto-chick-in`](https://github.com/WeMingT/zaimanhua-auto-chick-in)（MIT）；起点读书的 App 签到签名与福利中心接口按公开的 qdapi 实现整理；百度网盘的成长值签到与每日答题参考 [`Sitoi/dailycheckin`](https://github.com/Sitoi/dailycheckin)（MIT）的 baiduwp 模块，PC 积分签到按客户端公开请求实现；WorkBuddy 的授权登录、签到状态/领取错误码处理与成长中心领奖流程参考 [`L0NE-6/WorkBuddy-Daily`](https://github.com/L0NE-6/WorkBuddy-Daily)（MIT）与 [`88lin/workbuddy-auto-signin`](https://github.com/88lin/workbuddy-auto-signin)（MIT）；OPPO商城的登录、活动发现与签到按商城官网公开请求实现。第三方许可全文见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)，App 内「关于 → 开源许可」展示同一份文本。
 
-> 本项目为非官方客户端，与小黑盒、哔哩哔哩、百度贴吧、网易云音乐、米哈游、鹰角网络、库洛游戏、杉果、微博、中国电信、什么值得买、夸克网盘、vivo 社区、再漫画、起点读书、百度网盘、WorkBuddy、OPPO 商城官方均无任何关联或授权。因使用本工具产生的账号风险或数据异常，由使用者自行承担。
+> 本项目为非官方客户端，与小黑盒、哔哩哔哩、百度贴吧、网易云音乐、米哈游、鹰角网络、库洛游戏、杉果、微博、中国电信、什么值得买、夸克网盘、vivo 社区、再漫画、起点读书、百度网盘、WorkBuddy、OPPO 商城、MT论坛、老司机论坛、4k2社区、知道漫画官方均无任何关联或授权。因使用本工具产生的账号风险或数据异常，由使用者自行承担。

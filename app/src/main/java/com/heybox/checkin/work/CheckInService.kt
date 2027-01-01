@@ -20,6 +20,8 @@ import com.heybox.checkin.core.TaskRunner
 import com.heybox.checkin.core.platform.PlatformRunResult
 import com.heybox.checkin.core.platform.Platforms
 import com.heybox.checkin.core.platform.bilibili.BilibiliClient
+import com.heybox.checkin.core.platform.fourk2.confirmedFourK2Login
+import com.heybox.checkin.core.platform.javbus.confirmedJavBusVisit
 import com.heybox.checkin.data.AccountRef
 import com.heybox.checkin.data.AccountRegistry
 import com.heybox.checkin.data.AppLog
@@ -433,6 +435,18 @@ class CheckInService : Service() {
     /* ------------------------------------------------------------------ 新平台 */
 
     private suspend fun executePlatform(ref: AccountRef, force: Boolean, runDay: Long, budget: RunBudget) {
+        // 自动重试可能晚于网页登录完成，沿用当天已确认结果，避免重复请求和通知。
+        // 用户手动执行（含批量和磁贴）仍要重新核对账号与余额，不能拿旧快照冒充刷新。
+        if (!force && ref.platform.rewardsLogin) {
+            val today = AccountRegistry.todayRecord(this, ref, runDay)
+            if (today != null && (today.confirmedJavBusVisit || today.confirmedFourK2Login)) {
+                AccountRegistry.setLastResult(this, ref, today.summary.orEmpty())
+                AccountRegistry.setLastStage(this, ref, "完成")
+                Scheduler.scheduleNext(this, ref, skipToday = Scheduler.isSameLocalDay(runDay, System.currentTimeMillis()))
+                AppLog.info(this, "run", "${ref.platform.name} visit=already_confirmed")
+                return
+            }
+        }
         val cookies = AccountRegistry.cookies(this, ref)
         if (cookies.isNullOrEmpty()) {
             finish(
@@ -458,6 +472,10 @@ class CheckInService : Service() {
             options = options,
             transport = Platforms.budgetTransport(this, budget),
             skipShare = skipShare,
+            runDay = runDay,
+            expectedAccountId = if (ref.platform.rewardsLogin || ref.platform == Platform.MT || ref.platform == Platform.ZHIDAO) {
+                AccountRegistry.identity(this, ref)
+            } else null,
             onStage = { stage ->
                 // 阶段回调是每次网络往返之后的天然检查点：被冻结后恢复，
                 // 这里会立刻发现「已经很久没进展了」，不至于继续傻等。
@@ -552,13 +570,13 @@ class CheckInService : Service() {
         val kind = result.errorKind ?: FailureKind.OTHER
         AccountRegistry.setLastResult(this, ref, "失败：${result.summary}")
         recordFailure(ref, result.summary, kind, runDay)
-        val retry = !force && kind.canAutoRetry
+        val retry = !force && kind.canAutoRetry && !(ref.platform == Platform.JAVBUS && kind == FailureKind.VERIFY)
         finish(
             ref,
             false,
             result.summary,
             retry = retry,
-            failure = Failure(kind, result.summary, failureGuidance(kind)),
+            failure = Failure(kind, result.summary, failureGuidance(kind, ref.platform)),
             runDay = runDay,
         )
     }

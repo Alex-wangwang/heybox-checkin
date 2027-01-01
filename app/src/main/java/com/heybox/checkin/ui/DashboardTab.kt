@@ -170,9 +170,7 @@ internal fun DashboardTab(
         }
     }
 
-    // 刚签完、还留在原地收窄的账号。
-    // 收窄动画（收矮 + 光点 + 归档竖线）要播完才把它收进「已完成」那一行，
-    // 不然用户只看到卡片「啪」地没了，那一下仪式就白做了。
+    // 刚签完的卡片先在原位展示对勾、光点和结果竖线，再收进「今天已完成」。
     val recentDone = remember { mutableStateMapOf<AccountRef, Long>() }
     val scope = rememberCoroutineScope()
     val markJustDone: (AccountRef) -> Unit = { ref ->
@@ -550,7 +548,7 @@ internal fun DashboardTab(
     }
 }
 
-/** 刚签完的卡在原地留多久（毫秒），够收窄动画播完再收进摘要。 */
+/** 刚签完的卡在原地留多久（毫秒），够完成动画播完再收进摘要。 */
 private const val JustDoneHoldMs = 1200L
 
 /** 收起动画播完再移出卡片的留白时间（毫秒，未缩放）。 */
@@ -1106,7 +1104,7 @@ private fun BoardGroupHeader(label: String, count: Int, warn: Boolean = false) {
  * 折叠摘要行：「今天已完成 5 个 ›」。
  *
  * 做完的卡收进这一行——它们是终态，不该继续占一屏地方。
- * 点开才看见收窄的卡片。
+ * 点开后使用与待签到组相同的账号卡。
  */
 @Composable
 private fun BoardSummaryRow(

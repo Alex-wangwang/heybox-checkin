@@ -87,6 +87,7 @@ internal object RewardRows {
             Platform.WORKBUDDY -> if (rows.isEmpty()) note() else detail() + tail()
             // OPPO商城：首行是「签到成功 · +N 积分 · 累计 N 天」
             Platform.OPPO -> if (rows.isEmpty()) note() else detail() + tail()
+            Platform.MT, Platform.JAVBUS, Platform.FOURK2, Platform.ZHIDAO -> if (rows.isEmpty()) note() else detail() + tail()
         }
     }
 
@@ -181,6 +182,22 @@ internal object RewardRows {
             Platform.OPPO -> {
                 rewards["points"]?.let { out += "积分 +$it" }
                 rewards["days"]?.let { out += "累计 $it 天" }
+            }
+            Platform.FOURK2 -> {
+                rewards["money_add"]?.let { out += "每天登录 · 金钱 +$it" }
+                rewards["money_balance"]?.let { out += "金钱余额 $it" }
+            }
+            Platform.ZHIDAO -> {
+                rewards["points_add"]?.let { out += "积分 +$it" }
+            }
+            Platform.JAVBUS -> {
+                rewards["mileage_add"]?.let { out += "里程 +$it" }
+                rewards["mileage_balance"]?.let { out += "里程余额 $it" }
+                rewards["money_balance"]?.let { out += "金钱余额 $it" }
+            }
+            Platform.MT -> {
+                rewards["points"]?.let { out += "积分 +$it" }
+                rewards["days"]?.let { out += "累计签到 $it 天" }
             }
         }
         return out

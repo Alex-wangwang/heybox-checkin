@@ -64,7 +64,9 @@ import androidx.compose.ui.unit.dp
 import com.heybox.checkin.ui.theme.Ink
 import kotlin.math.abs
 import kotlinx.coroutines.launch
+import com.heybox.checkin.core.platform.PlatformAuth
 import com.heybox.checkin.core.platform.PlatformRecordSync
+import com.heybox.checkin.core.platform.javbus.needsJavBusVerification
 import com.heybox.checkin.core.platform.mihoyo.mihoyoGameNames
 import com.heybox.checkin.data.BackupRestore
 import com.heybox.checkin.data.AccountEntry
@@ -97,6 +99,7 @@ import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.heybox.checkin.work.CheckInService
+import com.heybox.checkin.work.Notifications
 import com.heybox.checkin.work.RunLock
 import com.heybox.checkin.work.RunState
 import com.heybox.checkin.work.Scheduler
@@ -163,7 +166,11 @@ private sealed interface HomePage {
     data object MonthlyReport : HomePage
     data object Transfer : HomePage
     data object Picker : HomePage
-    data class Login(val platform: Platform) : HomePage
+    data class Login(
+        val platform: Platform,
+        val target: AccountRef? = null,
+        val verifyVisit: Boolean = false,
+    ) : HomePage
 }
 
 /** 层级：数字大的更深，用来判断切换方向。 */
@@ -222,7 +229,7 @@ internal fun HomeScreen(
     onAppearanceChange: (String, Offset?) -> Unit,
     onAccountsChanged: () -> Unit,
     onAddPlatform: (Platform) -> Unit,
-    onLoggedInPlatform: (Platform, Map<String, String>, String, String?) -> Unit,
+    onLoggedInPlatform: (Platform, PlatformAuth) -> Unit,
     reloginRequest: AccountRef? = null,
     onReloginRequestConsumed: () -> Unit = {},
     repairRequest: AccountRef? = null,
@@ -248,9 +255,8 @@ internal fun HomeScreen(
     var showTransfer by remember { mutableStateOf(previewMigration != null) }
     var showAccounts by remember { mutableStateOf(false) }
     var showPicker by remember { mutableStateOf(false) }
-    var loginPlatform by remember { mutableStateOf<Platform?>(null) }
-    // 重登时复用同一个账号槽位；null 表示这是「添加新账号」
-    var reloginRef by remember { mutableStateOf<AccountRef?>(null) }
+    // 目标账号随页面一起保存，避免返回转场时把核对误当成添加账号。
+    var loginPage by remember { mutableStateOf<HomePage.Login?>(null) }
     var askHideRecent by remember { mutableStateOf(false) }
     var foundBackup by remember { mutableStateOf<BackupRestore.Plan?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -605,7 +611,7 @@ internal fun HomeScreen(
     }
 
     // 通知栏点「重新登录」带过来的账号：进页面后直接开对应登录流程，
-    // 先收起其它二级页，否则它们排在 loginPlatform 之前 return，通知就到不了登录页
+    // 先收起其它二级页，否则它们排在 loginPage 之前，通知就到不了登录页
     LaunchedEffect(reloginRequest) {
         val ref = reloginRequest ?: return@LaunchedEffect
         onReloginRequestConsumed()
@@ -616,8 +622,7 @@ internal fun HomeScreen(
         if (ref.platform == Platform.HEYBOX) {
             onReloginAccount(ref)
         } else {
-            reloginRef = ref
-            loginPlatform = ref.platform
+            loginPage = HomePage.Login(ref.platform, ref)
         }
     }
 
@@ -783,7 +788,7 @@ internal fun HomeScreen(
     }
 
     // 有二级页时，首页这个返回键要让位——不然按返回会把页签切走，而不是关掉二级页
-    val secondaryVisible = inboxOpen || showPicker || loginPlatform != null ||
+    val secondaryVisible = inboxOpen || showPicker || loginPage != null ||
         detailRef != null || showAccounts || showAbout || showFaq || showData || showStatus || showKeepAlive ||
         showAudit || showReport || showTransfer
 
@@ -829,6 +834,15 @@ internal fun HomeScreen(
         else -> ""
     }
 
+    // 需要网页验证时回到可见页面；已确认的账号仍交给服务重新读取余额。
+    fun handleForumVerification(ref: AccountRef): Boolean {
+        if (ref.platform != Platform.JAVBUS || previewHistory != null) return false
+        val record = AccountRegistry.todayRecord(context, ref) ?: return false
+        if (!record.needsJavBusVerification) return false
+        loginPage = HomePage.Login(ref.platform, ref, verifyVisit = true)
+        return true
+    }
+
     // 「执行 N」和「一键执行」共用同一段串行循环，避免两份逻辑跑偏
     val runAccounts: (List<AccountRef>) -> Unit = { targets ->
         if (!startingAll && !RunLock.isBusy() && !RunState.running.value && targets.isNotEmpty()) {
@@ -856,11 +870,10 @@ internal fun HomeScreen(
     }
 
     // 页面：按优先级列出还立着的页，第一个是正在看的，第二个就是拖返时露出来的那层。
-    val login = loginPlatform
     val pageStack: List<HomePage> = buildList {
         if (inboxOpen) add(HomePage.Inbox)
         if (showPicker) add(HomePage.Picker)
-        if (login != null) add(HomePage.Login(login))
+        loginPage?.let { add(it) }
         if (detail != null) add(HomePage.Detail(detail))
         if (showAccounts) add(HomePage.Accounts)
         if (showAbout) add(HomePage.About)
@@ -877,10 +890,7 @@ internal fun HomeScreen(
         when (p) {
             HomePage.Inbox -> inboxOpen = false
             HomePage.Picker -> showPicker = false
-            is HomePage.Login -> {
-                loginPlatform = null
-                reloginRef = null
-            }
+            is HomePage.Login -> loginPage = null
             is HomePage.Detail -> {
                 detailRef = null
             }
@@ -920,27 +930,32 @@ internal fun HomeScreen(
                 onBack = { showPicker = false },
                 onPick = { platform ->
                     showPicker = false
-                    reloginRef = null
                     if (platform == Platform.HEYBOX) {
                         // 小黑盒只走手机号验证码登录：交给宿主切到原生登录页，
                         // 千万别落到 PlatformLoginScreen 里变成网页登录
                         onAddPlatform(platform)
                     } else {
-                        loginPlatform = platform
+                        loginPage = HomePage.Login(platform)
                     }
                 },
             )
             }
             is HomePage.Login -> {
                 val platform = p.platform
+                // 原账号今天还有待核对记录时，从「重登」进入也在这次登录里完成核对。
+                val verifyVisit = remember(p) {
+                    p.verifyVisit || (platform == Platform.JAVBUS && p.target != null &&
+                        AccountRegistry.todayRecord(context, p.target)?.needsJavBusVerification == true)
+                }
                 PlatformLoginScreen(
                 platform = platform,
-                onBack = {
-                    loginPlatform = null
-                    reloginRef = null
-                },
-                onLoggedIn = { cookies, accountId, displayName ->
-                    val target = reloginRef
+                onBack = { loginPage = null },
+                reloginRef = p.target,
+                verifyVisit = verifyVisit,
+                onAuthenticated = { auth ->
+                    if (loginPage !== p) return@PlatformLoginScreen
+                    val (cookies, accountId, displayName, visit) = auth
+                    val target = p.target
                     if (target != null) {
                         // 重登：写回原账号，别新开一个槽位
                         val store = com.heybox.checkin.data.PlatformStore(context)
@@ -950,15 +965,32 @@ internal fun HomeScreen(
                         store.clearExpired(target)
                         // 重新登录后，上一次记的到期时间不再作数
                         store.clearExpiresAt(target)
-                        if (!AccountRegistry.ranToday(context, target) && SessionStore(context).scheduledEnabled()) {
+                        if (visit != null) {
+                            store.saveLoginVisit(target, visit)
+                            Notifications.clearResult(context, target)
+                        }
+                        if ((visit != null || !AccountRegistry.ranToday(context, target)) && SessionStore(context).scheduledEnabled()) {
                             Scheduler.scheduleNext(context, target)
                         }
                         onAccountsChanged()
                     } else {
-                        onLoggedInPlatform(platform, cookies, accountId, displayName)
+                        onLoggedInPlatform(platform, auth)
                     }
-                    loginPlatform = null
-                    reloginRef = null
+                    dataTick++
+                    if (platform == Platform.FOURK2) {
+                        if (visit != null) {
+                            ToastCenter.show(context, visit.summary.orEmpty(), ToastKind.Ok)
+                        } else {
+                            ToastCenter.show(context, "已登录，暂未确认今日金钱奖励，稍后可在账号详情重试", ToastKind.Info)
+                        }
+                    } else if (platform == Platform.JAVBUS) {
+                        if (visit != null) {
+                            ToastCenter.show(context, "今日已访问 · 里程余额 ${visit.balance}", ToastKind.Ok)
+                        } else {
+                            ToastCenter.show(context, "已登录主站，尚未确认今日里程，请在账号详情执行", ToastKind.Info)
+                        }
+                    }
+                    loginPage = null
                 },
             )
             }
@@ -997,6 +1029,7 @@ internal fun HomeScreen(
                 stage = if (previewDetailRunning) "正在观看视频…" else stage,
                 onBack = { detailRef = null },
                 onRun = {
+                    if (handleForumVerification(detail.ref)) return@AccountDetailScreen
                     runCatching { CheckInService.start(context, detail.ref, force = true) }
                         .onSuccess { error = null }
                         .onFailure { reportStartFailure(it) }
@@ -1005,8 +1038,7 @@ internal fun HomeScreen(
                     if (detail.platform == Platform.HEYBOX) {
                         onReloginAccount(detail.ref)
                     } else {
-                        reloginRef = detail.ref
-                        loginPlatform = detail.platform
+                        loginPage = HomePage.Login(detail.platform, detail.ref)
                     }
                 },
                 onTogglePause = { paused ->
@@ -1056,14 +1088,13 @@ internal fun HomeScreen(
             AccountScreen(
                 accounts = accounts,
                 onBack = { showAccounts = false },
-                onAdd = { reloginRef = null; showPicker = true },
+                onAdd = { showPicker = true },
                 onRelogin = { ref ->
                     showAccounts = false
                     if (ref.platform == Platform.HEYBOX) {
                         onReloginAccount(ref)
                     } else {
-                        reloginRef = ref
-                        loginPlatform = ref.platform
+                        loginPage = HomePage.Login(ref.platform, ref)
                     }
                 },
                 onTogglePause = { ref, paused ->
@@ -1192,7 +1223,7 @@ internal fun HomeScreen(
                             onOpenAccount = { ref ->
                                 detailRef = ref
                             },
-                            onAddPlatform = { reloginRef = null; showPicker = true },
+                            onAddPlatform = { showPicker = true },
                             onRunAll = {
                                 // 只跑没完成的；已经完成的账号不打扰
                                 runAccounts(
@@ -1209,7 +1240,7 @@ internal fun HomeScreen(
                                         .map { it.ref },
                                 )
                             },
-                            onRunAccount = { ref -> runAccounts(listOf(ref)) },
+                            onRunAccount = { ref -> if (!handleForumVerification(ref)) runAccounts(listOf(ref)) },
                             onPause = { ref ->
                                 AccountRegistry.setPaused(context, ref, true)
                                 Scheduler.cancel(context, ref)
@@ -1219,8 +1250,7 @@ internal fun HomeScreen(
                                 if (ref.platform == Platform.HEYBOX) {
                                     onReloginAccount(ref)
                                 } else {
-                                    reloginRef = ref
-                                    loginPlatform = ref.platform
+                                    loginPage = HomePage.Login(ref.platform, ref)
                                 }
                             },
                             onResume = { ref ->
@@ -1630,7 +1660,7 @@ private class LayerAnim(
 /** 页面的稳定身份：转场时做 key，保证同一页的组合不会被拆掉重建。 */
 private fun HomePage.identity(): String = when (this) {
     is HomePage.Detail -> "Detail:${entry.ref.id}"
-    is HomePage.Login -> "Login:${platform.name}"
+    is HomePage.Login -> "Login:${platform.name}:${target?.id}:$verifyVisit"
     else -> this::class.simpleName ?: "Page"
 }
 
@@ -1782,6 +1812,14 @@ private fun previewStates(
                 AccountCardState(AccountState.DONE, "积分 +5 · 连签 3 天", "07:20")
             entry.ref == AccountRef(Platform.WORKBUDDY, 0) ->
                 AccountCardState(AccountState.DONE, "积分 +100 · 连签 3 天", "07:15")
+            entry.ref == AccountRef(Platform.FOURK2, 0) ->
+                AccountCardState(AccountState.DONE, "金钱 +1 · 金钱余额 65", "07:12")
+            entry.ref == AccountRef(Platform.ZHIDAO, 0) ->
+                AccountCardState(AccountState.DONE, "积分 +7", "07:11")
+            entry.ref == AccountRef(Platform.JAVBUS, 0) ->
+                AccountCardState(AccountState.DONE, "今日已访问 · 里程余额 82", "07:10")
+            entry.ref == AccountRef(Platform.MT, 0) ->
+                AccountCardState(AccountState.DONE, "累计签到 12 天", "07:05")
             else -> AccountCardState(AccountState.NONE, "还没有登录")
         }
     }
@@ -1845,7 +1883,8 @@ private fun baseAccountState(context: Context, entry: AccountEntry, now: Long): 
         return AccountCardState(AccountState.EXPIRED, "登录已过期")
     }
     if (!entry.hasCredentials) {
-        return AccountCardState(AccountState.NONE, "还没有登录")
+        val hint = if (entry.platform == Platform.JAVBUS) "请登录 www.javbus.com 主站" else "还没有登录"
+        return AccountCardState(AccountState.NONE, hint)
     }
     val record = AccountRegistry.todayRecord(context, ref, now)
         ?: return AccountCardState(

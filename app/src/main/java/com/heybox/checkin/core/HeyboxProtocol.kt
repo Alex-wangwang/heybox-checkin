@@ -4,6 +4,7 @@ import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.nio.charset.Charset
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.zip.GZIPInputStream
@@ -52,6 +53,10 @@ data class PreparedRequest(
     val url: String,
     val headers: Map<String, String>,
     val body: String? = null,
+    /** 个人网页连错误正文也可能含账号和表单参数，日志仅保留分类与长度。 */
+    val privateResponse: Boolean = false,
+    /** 旧论坛按本站编码读页；既有 API 保持 UTF-8。 */
+    val responseCharset: Charset = Charsets.UTF_8,
 )
 
 object HeyboxCrypto {
@@ -172,7 +177,7 @@ object HttpTransport : Transport {
         val code = conn.responseCode
         val stream = if (code in 200..299) conn.inputStream else conn.errorStream
         val bytes = stream?.use { it.readBytes() } ?: ByteArray(0)
-        val text = decodeResponseBody(bytes)
+        val text = decodeResponseBody(bytes, request.responseCharset)
         // 头名统一小写，调用方不用猜服务端怎么写
         val headers = conn.headerFields
             .filterKeys { it != null }
@@ -185,14 +190,14 @@ object HttpTransport : Transport {
 }
 
 /** 服务端可能无视请求头直接回 gzip；统一在这里解，调用方只看文本。 */
-internal fun decodeResponseBody(bytes: ByteArray): String {
+internal fun decodeResponseBody(bytes: ByteArray, charset: Charset = Charsets.UTF_8): String {
     if (bytes.size >= 2 && bytes[0] == 0x1f.toByte() && bytes[1] == 0x8b.toByte()) {
         runCatching {
             java.util.zip.GZIPInputStream(bytes.inputStream())
-                .use { it.readBytes().toString(Charsets.UTF_8) }
+                .use { it.readBytes().toString(charset) }
         }.getOrNull()?.let { return it }
     }
-    return bytes.toString(Charsets.UTF_8)
+    return bytes.toString(charset)
 }
 
 class HeyboxHttpException(override val status: Int, val body: String) :

@@ -1,3 +1,4 @@
+import com.android.build.api.variant.ResValue
 import java.util.Properties
 
 plugins {
@@ -5,6 +6,9 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
     id("androidx.baselineprofile")
 }
+
+val personalApplicationId = "com.heybox.qm"
+val testApplicationIdSuffix = ".debug"
 
 android {
     namespace = "com.heybox.checkin"
@@ -14,11 +18,11 @@ android {
     compileSdkMinor = 2
 
     defaultConfig {
-        applicationId = "com.heybox.checkin"
+        applicationId = personalApplicationId
         minSdk = 26
         targetSdk = 36
-        versionCode = 78
-        versionName = "2.13.0"
+        versionCode = 81
+        versionName = "2.13.0-qm.1"
         // 预览数据只给 debug、benchmark 与 baseline profile 的免混淆构建；
         // release 单独强制关闭（见 buildTypes.release）。
         buildConfigField("boolean", "PREVIEW_ENABLED", "true")
@@ -46,6 +50,7 @@ android {
 
     buildTypes {
         debug {
+            applicationIdSuffix = testApplicationIdSuffix
             buildConfigField("boolean", "PREVIEW_ENABLED", "true")
         }
         release {
@@ -63,6 +68,7 @@ android {
         // 只有这个构建打开预览数据，release 依旧关闭。
         create("benchmark") {
             initWith(getByName("release"))
+            applicationIdSuffix = testApplicationIdSuffix
             signingConfig = signingConfigs.getByName("debug")
             isDebuggable = false
             matchingFallbacks += listOf("release")
@@ -73,6 +79,7 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+        resValues = true
     }
 
     compileOptions {
@@ -96,6 +103,19 @@ android {
 
     packaging {
         resources.excludes += setOf("/META-INF/{AL2.0,LGPL2.1}")
+    }
+}
+
+androidComponents {
+    onVariants { variant ->
+        // 包括 Baseline Profile 插件生成的采集变体，测试构建均与正式包隔离。
+        if (variant.buildType != "release") {
+            variant.applicationId.set(personalApplicationId + testApplicationIdSuffix)
+        }
+        variant.resValues.put(
+            variant.makeResValueKey("string", "shortcut_target_package"),
+            variant.applicationId.map { ResValue(it, "Installed package for launcher shortcuts") },
+        )
     }
 }
 
@@ -188,15 +208,15 @@ dependencies {
 
 // ---------------------------------------------------------------------------
 // 真机保护闸：connected* 任务（connectedDebugAndroidTest 等）会把 APK 装到**所有**
-// 连着的设备上。真机上装的是 release 包，调试测试包签名不同 → AGP 会先把 release 包
-// 卸掉再装，应用私有数据（账号、登录凭据、设置）跟着全没。已经踩过两次
-// （2026-12-23、2026-12-26），所以做成硬闸：真机连着就直接失败，一个包都不许落地。
+// 连着的设备上。上游曾因调试包与 release 同包名且签名不同，卸载原包并清空数据
+// （2026-12-23、2026-12-26）。自用分支现已隔离包名，但仍保留硬闸，避免替换
+// 真机上的同包名测试安装；baselineprofile 模块的采集任务也必须另行指定模拟器。
 //
 // 单独跑模拟器：ANDROID_SERIAL=emulator-5556 ./gradlew connectedDebugAndroidTest
 // ---------------------------------------------------------------------------
 val checkNoPhysicalDeviceForConnectedTests = tasks.register("checkNoPhysicalDeviceForConnectedTests") {
     group = "verification"
-    description = "connected* 任务只允许模拟器：真机连着时直接失败，避免卸载真机上的 release 包"
+    description = "connected* 任务只允许模拟器：真机连着时直接失败，避免替换真机上的同包名安装"
     doLast {
         val sdkDir = rootProject.file("local.properties").takeIf { it.exists() }?.let { f ->
             Properties().apply { f.inputStream().use { load(it) } }.getProperty("sdk.dir")
@@ -221,7 +241,7 @@ val checkNoPhysicalDeviceForConnectedTests = tasks.register("checkNoPhysicalDevi
             if (!target.startsWith("emulator-")) {
                 throw GradleException(
                     "ANDROID_SERIAL=$target 不是模拟器。connected* 任务会把调试包往它上面装，" +
-                        "签名不符会先卸载上面的 release 包、把账号/凭据/设置一起清空。"
+                        "可能替换上面的同包名测试安装；签名不符时可能卸载并清空账号/凭据/设置。"
                 )
             }
             return@doLast
@@ -229,7 +249,7 @@ val checkNoPhysicalDeviceForConnectedTests = tasks.register("checkNoPhysicalDevi
         if (physical.isNotEmpty()) {
             throw GradleException(
                 "检测到真机连着：$physical。connected* 任务会把调试测试包装到所有设备上，" +
-                    "签名不符会先卸载真机上的 release 包、把账号/凭据/设置一起清空。" +
+                    "可能替换真机上的同包名测试安装；签名不符时可能卸载并清空账号/凭据/设置。" +
                     "请拔掉真机，或设置 ANDROID_SERIAL=<模拟器序列> 只跑模拟器。"
             )
         }

@@ -116,17 +116,22 @@ internal fun rewardTrend(platform: Platform, history: List<RunRecord>): RewardTr
     // OPPO商城：积分余额折线；老记录没有余额就退回每日积分
     Platform.OPPO -> balanceTrend(history, "积分余额 · 近一年") { it.balance }
         ?: dailyTrend(history, 30, "每日积分") { it.rewards["points"] }
+    Platform.MT -> dailyTrend(history, 30, "每日积分") { it.rewards["points"] }
+    Platform.ZHIDAO -> dailyTrend(history, 30, "每日积分") { it.rewards["points_add"] }
+    Platform.JAVBUS -> balanceTrend(history, "里程余额 · 近一年", includeZero = true) { it.balance }
+    Platform.FOURK2 -> balanceTrend(history, "金钱余额 · 近一年", includeZero = true) { it.balance }
 }
 
 /** 余额走势：一条线，末点是现在的余额。 */
 private fun balanceTrend(
     history: List<RunRecord>,
     title: String,
+    includeZero: Boolean = false,
     value: (RunRecord) -> Long?,
 ): RewardTrend? {
     val points = history
         .mapNotNull { record -> value(record)?.let { record.at to it } }
-        .filter { it.second > 0 }
+        .filter { it.second > 0 || includeZero && it.second == 0L }
         .sortedBy { it.first }
         .map { it.second }
     if (points.size < 2) return null

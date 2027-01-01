@@ -17,8 +17,8 @@ internal object UpdateSources {
      * 镜像列表可以远程更新：内置的会过期，这里从 jsDelivr（国内一般能通）拉一份。
      * 拉不到就只用内置的；远程只做追加，写坏了也不会把内置线路挡掉。
      */
-    private const val REMOTE_LIST =
-        "https://cdn.jsdelivr.net/gh/huututu939/heybox-checkin@main/docs/mirrors.json"
+    internal const val REMOTE_LIST =
+        "https://cdn.jsdelivr.net/gh/Alex-wangwang/heybox-checkin@personal/docs/mirrors.json"
 
     @Volatile
     private var remote: List<String>? = null

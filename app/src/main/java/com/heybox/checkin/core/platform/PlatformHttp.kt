@@ -6,6 +6,7 @@ import com.heybox.checkin.core.Transport
 import com.heybox.checkin.core.TransportResponse
 import java.io.UnsupportedEncodingException
 import java.net.URLEncoder
+import java.nio.charset.Charset
 
 /**
  * 新平台的 HTTP 封装。
@@ -47,8 +48,12 @@ internal class PlatformHttp(
         url: String,
         cookies: Map<String, String> = emptyMap(),
         headers: Map<String, String> = emptyMap(),
+        privateResponse: Boolean = false,
+        responseCharset: Charset = Charsets.UTF_8,
     ): TransportResponse = transport.executeWithHeaders(
-        PreparedRequest(url, headers + cookieHeader(cookies)),
+        PreparedRequest(
+            url, headers + cookieHeader(cookies), privateResponse = privateResponse, responseCharset = responseCharset,
+        ),
     )
 
     /** `application/x-www-form-urlencoded` 表单提交。 */
@@ -80,13 +85,21 @@ internal class PlatformHttp(
          * 默认过滤空值会把这个字段整个删掉。
          */
         keepEmptyCookieKeys: Set<String> = emptySet(),
+        privateResponse: Boolean = false,
+        /** Discuz 等旧站的中文表单使用站点编码；既有调用保持 UTF-8。 */
+        charset: String = "UTF-8",
+        responseCharset: Charset = Charsets.UTF_8,
     ): TransportResponse = transport.executeWithHeaders(
         PreparedRequest(
             url = url,
             headers = headers + cookieHeader(cookies, keepEmptyCookieKeys) + mapOf(
-                "Content-Type" to "application/x-www-form-urlencoded",
+                "Content-Type" to if (charset.equals("UTF-8", ignoreCase = true)) {
+                    "application/x-www-form-urlencoded"
+                } else "application/x-www-form-urlencoded;charset=$charset",
             ),
-            body = encodeForm(form),
+            body = encodeForm(form, charset),
+            privateResponse = privateResponse,
+            responseCharset = responseCharset,
         ),
     )
 
@@ -179,13 +192,13 @@ internal class PlatformHttp(
             referer?.let { put("Referer", it) }
         }
 
-        fun encodeForm(form: Map<String, String>): String =
+        fun encodeForm(form: Map<String, String>, charset: String = "UTF-8"): String =
             form.entries.joinToString("&") { (key, value) ->
-                "${encode(key)}=${encode(value)}"
+                "${encode(key, charset)}=${encode(value, charset)}"
             }
 
-        private fun encode(value: String): String = try {
-            URLEncoder.encode(value, "UTF-8")
+        private fun encode(value: String, charset: String): String = try {
+            URLEncoder.encode(value, charset)
         } catch (e: UnsupportedEncodingException) {
             value
         }

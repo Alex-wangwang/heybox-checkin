@@ -36,6 +36,72 @@ class RewardTrendTest {
     private val now = 1_797_000_000_000L
 
     @Test
+    fun 知道漫画每日积分不使用累计奖励或余额() {
+        val at = java.time.LocalDate.now().atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val history = listOf(
+            record(at, Platform.ZHIDAO, balance = 639L, rewards = mapOf("points_add" to 7L)),
+            record(at - day, Platform.ZHIDAO, rewards = mapOf("points" to 261L, "days" to 35L)),
+        )
+        val trend = requireNotNull(rewardTrend(Platform.ZHIDAO, history))
+        assertTrue(trend.asBars)
+        assertEquals(7L, trend.value)
+        assertEquals("签了 1 天", trend.note)
+        assertNull(rewardTrend(Platform.ZHIDAO, history.drop(1)))
+    }
+
+    @Test
+    fun 社区金钱余额图不把奖励当余额() {
+        val history = listOf(
+            record(now, Platform.FOURK2, balance = 33L),
+            record(now - day, Platform.FOURK2, rewards = mapOf("money_add" to 1L)),
+            record(now - day * 2, Platform.FOURK2, balance = 0L),
+        )
+        assertEquals(listOf(0L, 33L), requireNotNull(rewardTrend(Platform.FOURK2, history)).points)
+    }
+
+    @Test
+    fun `老司机论坛折线保留零里程且不拿今日奖励替代缺失余额`() {
+        val history = listOf(
+            record(now, Platform.JAVBUS, balance = 1L),
+            record(now - day, Platform.JAVBUS, rewards = mapOf("mileage_add" to 3L)),
+            record(now - day * 2, Platform.JAVBUS, balance = 0L),
+        )
+        val trend = requireNotNull(rewardTrend(Platform.JAVBUS, history))
+        assertTrue(!trend.asBars)
+        assertEquals(listOf(0L, 1L), trend.points)
+        assertEquals(1L, trend.delta)
+        assertNull(rewardTrend(Platform.JAVBUS, history.take(2)))
+    }
+
+    @Test
+    fun `MT论坛每日积分走势不累计签到天数`() {
+        val today = java.time.LocalDate.now()
+        val history = (0 until 3).map { i ->
+            val at = today.minusDays(i.toLong()).atStartOfDay(java.time.ZoneId.systemDefault())
+                .toInstant().toEpochMilli()
+            record(
+                at = at,
+                platform = Platform.MT,
+                rewards = mapOf("signed" to 1L, "points" to 2L, "days" to (42L - i)),
+            )
+        }
+
+        val trend = rewardTrend(Platform.MT, history)
+
+        assertNotNull(trend)
+        assertTrue(trend!!.asBars)
+        assertTrue(trend.title.contains("每日积分"))
+        assertEquals(6L, trend.value)
+        assertEquals("签了 3 天", trend.note)
+        assertNull(
+            rewardTrend(
+                Platform.MT,
+                listOf(record(at = System.currentTimeMillis(), platform = Platform.MT, rewards = mapOf("days" to 42L))),
+            ),
+        )
+    }
+
+    @Test
     fun `小黑盒画 H 币余额折线`() {
         val history = (0 until 10).map { i -> record(at = now - (9 - i) * day, coin = 100L + i * 10) }
 

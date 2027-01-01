@@ -151,7 +151,7 @@ internal object MigrationPackage {
                                     put("shares", JSONArray(account.shares.toList()))
                                 } else {
                                     put(
-                                        "credential",
+                                        account.platform.credentialKey("credential"),
                                         JSONObject().apply {
                                             account.cookies.orEmpty().forEach { (name, value) -> put(name, value) }
                                         },
@@ -268,7 +268,16 @@ internal object MigrationPackage {
         } else {
             null
         }
-        val credential = item.optJSONObject("credential") ?: return null
+        val credentialKey = platform.credentialKey("credential")
+        // 知道漫画仅接入用户指定的主站；旧域名或未标明站点的凭据均不导入。
+        if (platform == Platform.ZHIDAO && item.keys().asSequence().any {
+                (it == "credential" || it.startsWith("credential:")) && it != credentialKey
+            }
+        ) return null
+        // 旧站的凭据没有主站标识，只恢复历史和设置；同一条记录同时带两种凭据时拒绝。
+        val legacyForum = platform == Platform.JAVBUS && item.has("credential")
+        if (legacyForum && item.has(credentialKey)) return null
+        val credential = item.optJSONObject(if (legacyForum) "credential" else credentialKey) ?: return null
         val heybox: MigrationHeyboxCredential?
         val cookies: Map<String, String>?
         val options: PlatformOptions?
@@ -293,7 +302,7 @@ internal object MigrationPackage {
                 }
             }
         } else {
-            if (credential.length() == 0 || credential.length() > MAX_COOKIE_KEYS) return null
+            if (credential.length() > MAX_COOKIE_KEYS) return null
             val map = buildMap {
                 credential.keys().forEach { name ->
                     if (name.isEmpty() || name.length > MAX_COOKIE_KEY) return@forEach
@@ -301,9 +310,9 @@ internal object MigrationPackage {
                     if (value.isNotEmpty() && value.length <= MAX_COOKIE_VALUE) put(name, value)
                 }
             }
-            if (map.isEmpty()) return null
+            if (map.isEmpty() && (platform != Platform.JAVBUS || credential.length() != 0)) return null
             heybox = null
-            cookies = map
+            cookies = map.takeUnless { legacyForum || it.isEmpty() }
             options = if (item.has("options") && !item.isNull("options")) {
                 val obj = item.optJSONObject("options") ?: return null
                 PlatformOptions.fromJson(obj.toString()).migratedFor(platform)

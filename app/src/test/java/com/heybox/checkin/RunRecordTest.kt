@@ -125,4 +125,133 @@ class RunRecordTest {
         assertEquals(1234L, first.withBalanceOnly(later).balance)
         assertEquals(100L, first.withAnotherRun(later).rewards["points"])
     }
+
+    @Test
+    fun `论坛余额刷新支持增加减少和归零`() {
+        for (platform in listOf(Platform.JAVBUS, Platform.FOURK2)) {
+            val first = forumRecord(platform)
+            for (balance in listOf(30L, 10L, 0L)) {
+                val fresh = forumRecord(platform, balance, mapOf(
+                    "money_balance" to balance, "mileage_balance" to balance,
+                ))
+                for (merged in bothMerges(first, fresh)) {
+                    assertEquals(balance, merged.balance)
+                    assertEquals(balance, merged.rewards["money_balance"])
+                    assertEquals(balance, merged.rewards["mileage_balance"])
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `论坛刷新只读到里程时移除旧金钱余额`() {
+        val fresh = forumRecord(balance = 25L, rewards = mapOf(
+            "mileage_balance" to 25L,
+        ))
+        for (merged in bothMerges(forumRecord(), fresh)) {
+            assertEquals(25L, merged.balance)
+            assertEquals(25L, merged.rewards["mileage_balance"])
+            assertFalse(merged.rewards.containsKey("money_balance"))
+        }
+    }
+
+    @Test
+    fun `论坛刷新只读到金钱时移除旧里程及主余额`() {
+        val fresh = forumRecord(balance = null, rewards = mapOf(
+            "money_balance" to 8L,
+        ))
+        for (merged in bothMerges(forumRecord(), fresh)) {
+            assertNull(merged.balance)
+            assertFalse(merged.rewards.containsKey("mileage_balance"))
+            assertEquals(8L, merged.rewards["money_balance"])
+        }
+    }
+
+    @Test
+    fun `论坛成功刷新全部余额缺失时不沿用首次登录数值`() {
+        for (platform in listOf(Platform.JAVBUS, Platform.FOURK2)) {
+            val fresh = forumRecord(platform, balance = null, rewards = emptyMap())
+            for (merged in bothMerges(forumRecord(platform), fresh)) {
+                assertNull(merged.balance)
+                assertFalse(merged.rewards.containsKey("money_balance"))
+                assertFalse(merged.rewards.containsKey("mileage_balance"))
+                assertEquals(1L, merged.rewards["money_add"])
+                assertEquals(2L, merged.rewards["mileage_add"])
+            }
+        }
+    }
+
+    @Test
+    fun `论坛刷新保留当天奖励且重复响应不累加`() {
+        for (platform in listOf(Platform.JAVBUS, Platform.FOURK2)) {
+            val first = forumRecord(platform)
+            val refreshWithoutReward = forumRecord(platform, balance = 0L, rewards = mapOf(
+                "money_balance" to 0L, "mileage_balance" to 0L,
+            ))
+            for (refreshed in bothMerges(first, refreshWithoutReward)) {
+                assertEquals(1L, refreshed.rewards["money_add"])
+                assertEquals(2L, refreshed.rewards["mileage_add"])
+                for (repeated in bothMerges(refreshed, first)) {
+                    assertEquals(1L, repeated.rewards["money_add"])
+                    assertEquals(2L, repeated.rewards["mileage_add"])
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `论坛未确认或失败结果不清除已知余额`() {
+        for (platform in listOf(Platform.JAVBUS, Platform.FOURK2)) {
+            val first = forumRecord(platform)
+            val empty = forumRecord(platform, balance = null, rewards = emptyMap())
+            for (fresh in listOf(
+                empty.copy(signed = false),
+                empty.copy(signed = false, error = "读取失败"),
+                empty.copy(error = "结果冲突"),
+            )) {
+                for (merged in bothMerges(first, fresh)) {
+                    assertEquals(20L, merged.balance)
+                    assertEquals(7L, merged.rewards["money_balance"])
+                    assertEquals(20L, merged.rewards["mileage_balance"])
+                    assertEquals(fresh.signed, merged.signed)
+                    assertEquals(fresh.error, merged.error)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `非论坛平台仍保留缺失的余额字段`() {
+        val first = forumRecord().copy(platform = Platform.SMZDM.id)
+        val fresh = first.copy(balance = null, rewards = emptyMap())
+        for (merged in bothMerges(first, fresh)) {
+            assertEquals(20L, merged.balance)
+            assertEquals(first.rewards, merged.rewards)
+        }
+    }
+
+    @Test
+    fun `不同平台记录不应用论坛余额替换规则`() {
+        val first = forumRecord(Platform.FOURK2)
+        val fresh = forumRecord(Platform.JAVBUS, balance = null, rewards = emptyMap())
+        for (merged in bothMerges(first, fresh)) {
+            assertEquals(20L, merged.balance)
+            assertEquals(first.rewards, merged.rewards)
+        }
+    }
+
+    private fun forumRecord(
+        platform: Platform = Platform.JAVBUS,
+        balance: Long? = 20L,
+        rewards: Map<String, Long> = mapOf(
+            "money_balance" to 7L, "mileage_balance" to 20L,
+            "money_add" to 1L, "mileage_add" to 2L,
+        ),
+    ): RunRecord = RunRecord.fromPlatform(
+        at = day, platform = platform, success = true, summary = "今日已完成",
+        balance = balance, rewards = rewards,
+    )
+
+    private fun bothMerges(first: RunRecord, fresh: RunRecord): List<RunRecord> =
+        listOf(first.withAnotherRun(fresh), first.withBalanceOnly(fresh))
 }

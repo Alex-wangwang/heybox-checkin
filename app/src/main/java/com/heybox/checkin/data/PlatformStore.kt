@@ -139,8 +139,9 @@ internal class PlatformStore(context: Context) {
         expiresAt: Long? = null,
     ) {
         val editor = prefs.edit()
-            .putString(key(ref, KEY_COOKIE), encryptOrThrow(encodeCookies(cookies)))
+            .putString(cookieKey(ref), encryptOrThrow(encodeCookies(cookies)))
             .putBoolean(key(ref, KEY_EXPIRED), false)
+        if (ref.platform == Platform.JAVBUS || ref.platform == Platform.ZHIDAO) editor.remove(key(ref, KEY_COOKIE))
         expiresAt?.let { editor.putLong(key(ref, KEY_EXPIRES_AT), it) }
         displayName?.trim()?.take(40)?.takeIf { it.isNotEmpty() }
             ?.let { editor.putString(key(ref, KEY_DISPLAY_NAME), it) }
@@ -157,7 +158,7 @@ internal class PlatformStore(context: Context) {
      */
     fun updateCookies(ref: AccountRef, cookies: Map<String, String>) {
         prefs.edit()
-            .putString(key(ref, KEY_COOKIE), encryptOrThrow(encodeCookies(cookies)))
+            .putString(cookieKey(ref), encryptOrThrow(encodeCookies(cookies)))
             .apply()
     }
 
@@ -172,7 +173,7 @@ internal class PlatformStore(context: Context) {
     }
 
     fun cookies(ref: AccountRef): Map<String, String>? = runCatching {
-        val raw = decrypt(prefs.getString(key(ref, KEY_COOKIE), null)) ?: return null
+        val raw = decrypt(prefs.getString(cookieKey(ref), null)) ?: return null
         val json = JSONObject(raw)
         buildMap {
             json.keys().forEach { name ->
@@ -184,9 +185,12 @@ internal class PlatformStore(context: Context) {
 
     fun displayName(ref: AccountRef): String? = prefs.getString(key(ref, KEY_DISPLAY_NAME), null)
 
-    fun hasCookies(ref: AccountRef): Boolean = prefs.contains(key(ref, KEY_COOKIE))
+    private fun cookieKey(ref: AccountRef) = key(ref, ref.platform.credentialKey(KEY_COOKIE))
+
+    fun hasCookies(ref: AccountRef): Boolean = prefs.contains(cookieKey(ref))
 
     fun clearCredentials(ref: AccountRef) = prefs.edit()
+        .remove(cookieKey(ref))
         .remove(key(ref, KEY_COOKIE))
         .remove(key(ref, KEY_DISPLAY_NAME))
         .remove(key(ref, KEY_EXPIRED))
@@ -479,6 +483,17 @@ internal class PlatformStore(context: Context) {
         HistoryCache.invalidate(key(ref, KEY_RUN_HISTORY))
     }
 
+    /** 登录已完成每日访问。只合并同一天的记录，不能把登录前一天的奖励带到今天。 */
+    fun saveLoginVisit(ref: AccountRef, visit: RunRecord) {
+        require(visit.platform == ref.platform.id && visit.signed && visit.error == null)
+        val record = todayRecord(ref, visit.at)?.withAnotherRun(visit) ?: visit
+        saveRun(ref, record)
+        markRanToday(ref, dayKey(record.at))
+        setLastResult(ref, record.summary.orEmpty())
+        setLastStage(ref, "完成")
+        resetRetry(ref)
+    }
+
     fun saveRun(ref: AccountRef, record: RunRecord) {
         prefs.edit().putString(key(ref, KEY_RUN_RECORD), record.toJsonObject().toString()).apply()
         val day = dayKey(record.at)
@@ -590,7 +605,8 @@ internal class PlatformStore(context: Context) {
 
         /** 退出账号时要一起清掉的账号级 key（实际用时再拼平台与槽位）。 */
         val ACCOUNT_KEYS = listOf(
-            KEY_COOKIE, KEY_DISPLAY_NAME, KEY_EXPIRED, KEY_PAUSED, KEY_EXPIRES_AT,
+            KEY_COOKIE, Platform.JAVBUS.credentialKey(KEY_COOKIE), Platform.ZHIDAO.credentialKey(KEY_COOKIE),
+            KEY_DISPLAY_NAME, KEY_EXPIRED, KEY_PAUSED, KEY_EXPIRES_AT,
             KEY_LAST_RESULT, KEY_LAST_STAGE, KEY_OPTIONS,
             KEY_RUN_RECORD, KEY_RUN_HISTORY, KEY_RUN_HISTORY_BROKEN,
             KEY_TODAY_DAY, KEY_TODAY_RECORD,

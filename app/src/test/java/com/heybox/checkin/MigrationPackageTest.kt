@@ -189,9 +189,83 @@ class MigrationPackageTest {
     }
 
     @Test
+    fun 社区奖励与其他平台同槽位迁移不串号() {
+        val visit = RunRecord.fromPlatform(
+            at = at(3), platform = Platform.FOURK2, success = true, summary = "金钱 +1",
+            tasks = mapOf("daylogin" to "finish"), rewards = mapOf("money_add" to 1L, "money_balance" to 51L), balance = 51L,
+        )
+        val account = biliAccount(records = listOf(visit)).copy(
+            platform = Platform.FOURK2, cookies = mapOf("demo_auth" to "demo"), options = null,
+        )
+        val original = payload(accounts = listOf(account, biliAccount()))
+        val restored = requireNotNull(MigrationPackage.decode(MigrationPackage.encode(original)))
+        assertEquals(original.accounts.associateBy { it.platform to it.slot }, restored.accounts.associateBy { it.platform to it.slot })
+    }
+
+    @Test
+    fun `主站论坛凭据单独往返且旧版凭据只恢复设置与历史`() {
+        val visit = RunRecord.fromPlatform(
+            at = at(3), platform = Platform.JAVBUS, success = true, summary = "今日已访问",
+            tasks = mapOf("visit" to "finish"), balance = 21L,
+        )
+        val forum = biliAccount(records = listOf(visit)).copy(
+            platform = Platform.JAVBUS, cookies = mapOf("demo_auth" to "demo"), options = null,
+        )
+        val json = JSONObject(MigrationPackage.encode(payload(accounts = listOf(forum, biliAccount()))))
+        val accounts = json.getJSONArray("accounts")
+        val item = (0 until accounts.length()).map { accounts.getJSONObject(it) }
+            .single { it.getString("platform") == Platform.JAVBUS.id }
+        assertFalse(item.has("credential"))
+        assertEquals(forum, MigrationPackage.decode(json.toString())!!.accounts.single { it.platform == Platform.JAVBUS })
+        item.put("credential", JSONObject().put("demo_auth", "mirror-only"))
+        assertNull(MigrationPackage.decode(json.toString()))
+        item.remove("credential:www.javbus.com")
+        val imported = requireNotNull(MigrationPackage.decode(json.toString()))
+        assertEquals(forum.copy(cookies = null), imported.accounts.single { it.platform == Platform.JAVBUS })
+        assertEquals(biliAccount(), imported.accounts.single { it.platform == Platform.BILIBILI })
+        val savedAgain = MigrationPackage.encode(imported)
+        assertFalse(savedAgain.contains("mirror-only"))
+        assertEquals(imported, MigrationPackage.decode(savedAgain))
+    }
+
+    @Test
     fun `平台账号的 Cookie 不能为空`() {
         val account = biliAccount().copy(cookies = emptyMap())
         assertNull(MigrationPackage.decode(MigrationPackage.encode(payload(accounts = listOf(account)))))
+    }
+
+    @Test
+    fun `知道漫画凭据按指定主站迁移且拒绝其他站点标记`() {
+        val record = RunRecord.fromPlatform(
+            at = at(3), platform = Platform.ZHIDAO, success = true, summary = "今日已签到",
+            tasks = mapOf("checkin" to "finish"), rewards = mapOf("points_add" to 7L, "signed" to 1L),
+        )
+        val account = biliAccount(records = listOf(record)).copy(
+            platform = Platform.ZHIDAO, cookies = mapOf("demo_auth" to "main-only"), options = null,
+        )
+        val original = payload(
+            accounts = listOf(biliAccount(), account),
+            order = listOf("bilibili:20002", "zhidao:20002"),
+        )
+        val json = JSONObject(MigrationPackage.encode(original))
+        val accounts = json.getJSONArray("accounts")
+        val item = (0 until accounts.length()).map { accounts.getJSONObject(it) }
+            .single { it.getString("platform") == Platform.ZHIDAO.id }
+        val mainKey = "credential:www.1wwh.net"
+        assertTrue(item.has(mainKey))
+        assertFalse(item.has("credential"))
+        assertEquals(original, MigrationPackage.decode(json.toString()))
+
+        for (otherKey in listOf("credential", "credential:kindle.smgzd.com", "credential:www.javbus.com")) {
+            item.put(otherKey, JSONObject().put("demo_auth", "other-site"))
+            assertNull("混用 $otherKey 必须拒绝", MigrationPackage.decode(json.toString()))
+            val mainCredential = item.remove(mainKey)
+            assertNull("仅含 $otherKey 必须拒绝", MigrationPackage.decode(json.toString()))
+            item.put(mainKey, mainCredential)
+            item.remove(otherKey)
+        }
+        assertEquals(original, MigrationPackage.decode(json.toString()))
+        assertFalse(Platform.ZHIDAO.rewardsLogin)
     }
 
     @Test

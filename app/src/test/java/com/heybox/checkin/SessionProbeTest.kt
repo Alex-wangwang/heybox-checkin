@@ -166,11 +166,17 @@ class SessionProbeTest {
     }
 
     @Test
-    fun `每个新平台都有探测入口`() {
+    fun `除访问即领奖的论坛外每个新平台都有探测入口`() {
         // 加平台时漏了 probe 分支，这里就会漏出来
         for (platform in Platform.entries) {
             if (platform == Platform.HEYBOX) continue
-            val result = probe(platform, FakeTransport())
+            val transport = FakeTransport()
+            val result = probe(platform, transport)
+            if (platform == Platform.JAVBUS || platform == Platform.FOURK2) {
+                assertTrue(result is SessionProbeResult.Unsupported)
+                assertTrue(transport.requests.isEmpty())
+                continue
+            }
             assertTrue("$platform 没有探测入口", result !is SessionProbeResult.Unsupported)
         }
     }

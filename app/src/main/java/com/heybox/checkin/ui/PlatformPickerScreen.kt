@@ -118,6 +118,10 @@ internal fun PlatformPickerScreen(
                             Platform.BAIDUPAN -> "网页登录 · 签到答题"
                             Platform.WORKBUDDY -> "网页登录 · 签到领积分"
                             Platform.OPPO -> "网页登录 · 每日签到"
+                            Platform.MT -> "网页登录 · 每日签到"
+                            Platform.JAVBUS -> "JavBus · 登录访问领里程"
+                            Platform.FOURK2 -> "每日登录 · 金钱 +1"
+                            Platform.ZHIDAO -> "网页登录 · 心情签到"
                         },
                         style = NumberTiny,
                         color = Ink.muted,

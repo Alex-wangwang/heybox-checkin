@@ -1,5 +1,6 @@
 package com.heybox.checkin.work
 
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -12,6 +13,7 @@ import androidx.core.app.NotificationCompat
 import com.heybox.checkin.R
 import com.heybox.checkin.data.AccountRef
 import com.heybox.checkin.data.FailureKind
+import com.heybox.checkin.data.Platform
 import com.heybox.checkin.data.SessionStore
 import com.heybox.checkin.data.TodayProgress
 import com.heybox.checkin.ui.MainActivity
@@ -175,8 +177,14 @@ object Notifications {
         val title = if (accountLabel.isNullOrBlank()) "盒签正在执行" else "盒签正在执行 · $accountLabel"
         // Android 16 起，进行中的通知可以提到状态栏最上方并画出进度；
         // 更早的机型没有这些 API，走原来的普通通知，外观与行为都不变。
-        if (Build.VERSION.SDK_INT >= LiveNotification.API && progress != null) {
-            return liveServiceNotification(context, title, text, progress)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
+            if (progress != null) {
+                // lint 9.5.3 未识别此 API 36 分支；字节码已核实低版本不会调用。
+                // 仅忽略这一处调用，保留上方运行时检查与方法的 RequiresApi。
+                @SuppressLint("NewApi")
+                val notification = liveServiceNotification(context, title, text, progress)
+                return notification
+            }
         }
         return NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_checkin)
@@ -278,13 +286,19 @@ object Notifications {
                     when {
                         session -> addAction(0, "重新登录", loginIntent(context, ref))
                         // 人机验证自动重试一定过不去，给「查看处理」比给「重试」有用
-                        !success && kind == FailureKind.CAPTCHA ->
+                        !success && (kind == FailureKind.CAPTCHA ||
+                            ref.platform == Platform.JAVBUS && kind == FailureKind.VERIFY) ->
                             addAction(0, "查看处理", repairIntent(context, ref))
                         !success -> addAction(0, "立即重试", retryIntent(context, ref))
                     }
                 }
                 .build(),
         )
+    }
+
+    /** 网页已核实当天访问，移除这个账号之前的失败通知。 */
+    internal fun clearResult(context: Context, ref: AccountRef) {
+        context.getSystemService(NotificationManager::class.java).cancel(RESULT_ID + ref.lockCode)
     }
 
     /**

@@ -1,6 +1,7 @@
 package com.heybox.checkin.core.platform
 
 import com.heybox.checkin.data.FailureKind
+import com.heybox.checkin.data.RunRecord
 
 /**
  * 新平台的统一结果。字段刻意保持「平台自己说什么」，
@@ -89,6 +90,8 @@ data class PlatformAuth(
     val cookies: Map<String, String>,
     val accountId: String,
     val displayName: String? = null,
+    /** 访问就能完成日常的平台随登录交付当次记录；不把记录混入 Cookie。 */
+    val loginVisit: RunRecord? = null,
 )
 
 /** 扫码登录的过程状态。 */

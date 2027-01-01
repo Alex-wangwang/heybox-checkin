@@ -149,7 +149,9 @@ internal object MigrationSnapshot {
         val platformStore = PlatformStore(context)
         platformStore.accounts().forEach { meta ->
             val cookies = platformStore.cookies(meta.ref)
-                ?: throw MigrationSnapshotException("${meta.platform.label} 账号的登录凭据读取失败")
+            if (cookies == null && (meta.platform != Platform.JAVBUS || platformStore.hasCookies(meta.ref))) {
+                throw MigrationSnapshotException("${meta.platform.label} 账号的登录凭据读取失败")
+            }
             accounts += MigrationAccount(
                 platform = meta.platform,
                 slot = meta.slot,
@@ -307,7 +309,8 @@ internal object MigrationImport {
         wasAdd: Boolean,
         now: Long,
     ): Int {
-        val cookies = account.cookies ?: throw IllegalStateException("缺少平台凭据")
+        val cookies = account.cookies
+        if (cookies == null && account.platform != Platform.JAVBUS) throw IllegalStateException("缺少平台凭据")
         val existingDays = store.history(target).map { dayKey(it.at) }.toSet()
         val ref = store.upsert(
             platform = account.platform,
@@ -319,8 +322,11 @@ internal object MigrationImport {
         ) ?: throw IllegalStateException("槽位已被占用")
         try {
             if (ref != target) throw IllegalStateException("账号已存在于其它槽位")
-            store.saveCookies(ref, cookies, displayName = account.displayName, expiresAt = account.expiresAt)
-            if (account.expiresAt == null) store.clearExpiresAt(ref)
+            // 旧论坛备份没有可用的主站凭据，不能覆盖本机已登录的主站账号。
+            if (cookies != null) {
+                store.saveCookies(ref, cookies, displayName = account.displayName, expiresAt = account.expiresAt)
+                if (account.expiresAt == null) store.clearExpiresAt(ref)
+            }
             account.options?.let { store.setOptions(ref, it.migratedFor(account.platform)) }
             store.setPaused(ref, account.paused)
             val newDays = account.records.count { dayKey(it.at) !in existingDays }

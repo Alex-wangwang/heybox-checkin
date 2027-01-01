@@ -34,7 +34,7 @@ enum class FailureKind(val key: String, val label: String) {
     /** 请求太频繁：继续重试只会更糟。 */
     RATE_LIMIT("rate_limit", "限流"),
 
-    /** 请求发出去了，但没核对到账：状态不明，稍后复查。 */
+    /** 执行前的状态或执行后的结果无法确认。 */
     VERIFY("verify", "核对"),
 
     /**
@@ -69,13 +69,25 @@ val FailureKind.canAutoRetry: Boolean
  * 通知里原本有 [Failure.hint] 的现场文案；记录页和账号详情只能拿到
  * `RunRecord.errorKind`，所以需要一份稳定的分类文案，避免两处各写一套。
  */
-fun failureGuidance(kind: FailureKind): String = when (kind) {
+fun failureGuidance(kind: FailureKind, platform: Platform? = null): String = when (kind) {
     FailureKind.NETWORK -> "检查手机网络；盒签会在当晚自动重试，也可以点「立即重试」。"
     FailureKind.SERVER -> "平台服务暂时异常，稍后会自动重试；一直失败可以先停一天。"
     FailureKind.SESSION -> "点「重新登录」重新走一次登录，历史和定时不会丢。"
-    FailureKind.CAPTCHA -> "自动签到过不去这一关；打开对应平台官方 App 手动完成一次签到或验证，之后盒签会恢复。"
+    FailureKind.CAPTCHA -> if (platform == Platform.JAVBUS) {
+        "请在账号详情点「网页登录核对」，在主站完成验证并核对个人里程。"
+    } else if (platform == Platform.FOURK2) {
+        "请在账号详情点「网页登录验证」，用原账号在 4k2.me 完成验证。"
+    } else if (platform == Platform.ZHIDAO) {
+        "请在账号详情点「重新登录」，用原账号在 www.1wwh.net 完成网页验证。"
+    } else "自动签到过不去这一关；打开对应平台官方 App 手动完成一次签到或验证，之后盒签会恢复。"
     FailureKind.RATE_LIMIT -> "别连续手动点；等下一次自动重试。"
-    FailureKind.VERIFY -> "请求发出去了但还没核对到账，稍后会自动复查。"
+    FailureKind.VERIFY -> when (platform) {
+        Platform.MT -> "请到 MT论坛 签到页核对。点「立即重试」会先重新读取签到状态。"
+        Platform.JAVBUS -> "请在账号详情点「网页登录核对」，确认主站账号和个人里程。"
+        Platform.FOURK2 -> "在 4k2社区「我的积分」查看今天的「每天登录」记录，稍后点「立即重试」核对。"
+        Platform.ZHIDAO -> "请到知道漫画「我的签到」核对今天的个人记录。点「立即重试」会先重新读取记录。"
+        else -> "请求发出去了但还没核对到账，稍后会自动复查。"
+    }
     FailureKind.STALLED -> "手机在后台限制了盒签；到系统设置允许后台运行 / 自启动，并把电池优化设为不限制。"
     FailureKind.OTHER -> "可以点「立即重试」再跑一次；反复失败就到设置 → 运行状态里做一次自检。"
 }

@@ -140,8 +140,8 @@ data class RunRecord(
         batteryDelta = sumNullable(batteryDelta, later.batteryDelta),
         // 奖励按 key 合并，不整块替换：
         // B站当天第二次跑没投币，rewards 里就没有 coin 了——整块替换会让第一次的投币消失，
-        // 记录页的明细里就少一项。后来的那次覆盖同名 key，没提到的保留。
-        rewards = this.rewards + later.rewards,
+        // 记录页的明细里就少一项。论坛余额另按本次完整快照替换，不沿用缺失的旧数值。
+        rewards = mergedRewards(later),
         // 「未入账」怎么合并，看这一次有没有重新判定：
         // 平台账号每跑一次都会重做任务、重读账本（断网补跑、手动重跑都一样），
         // 以新结论为准——不然经验后来到账了，记录还一直挂着「未入账」。
@@ -151,9 +151,8 @@ data class RunRecord(
         } else {
             later.signUnpaid
         },
-        // 同日重跑经常只是「今天已完成，跳过」，接口不会再返回余额；
-        // 不能把早上那次记下的余额快照清掉，否则奖励对账就失去了基线。
-        balance = later.balance ?: balance,
+        // JavBus / 4k2 成功刷新后余额以本次为准；其他平台的跳过结果仍保留原余额。
+        balance = mergedBalance(later),
     )
 
     /**
@@ -170,12 +169,24 @@ data class RunRecord(
         batteryDelta = batteryDelta ?: later.batteryDelta,
         // 同上：这次只是刷新余额，奖励沿用已经记下的那一份，
         // 别让一个空字典把当天已经拿到的奖励抹掉。
-        rewards = this.rewards + later.rewards,
+        rewards = mergedRewards(later),
         // 同 [withAnotherRun]：只刷新余额时保留当天已经下过的「未入账」结论
         signUnpaid = signUnpaid || later.signUnpaid,
-        // 「今天已完成」的刷新通常不带余额；保留当天第一次执行时记下的快照
-        balance = later.balance ?: balance,
+        balance = mergedBalance(later),
     )
+
+    /** 论坛成功刷新返回本次余额快照；未读取到的项目不能继续显示旧值。 */
+    private fun replacesForumBalance(later: RunRecord): Boolean =
+        platform == later.platform && later.signed && later.error == null &&
+            (platform == Platform.JAVBUS.id || platform == Platform.FOURK2.id)
+
+    private fun mergedRewards(later: RunRecord): Map<String, Long> =
+        (if (replacesForumBalance(later)) rewards - setOf(
+            "money_balance", "mileage_balance",
+        ) else rewards) + later.rewards
+
+    private fun mergedBalance(later: RunRecord): Long? =
+        if (replacesForumBalance(later)) later.balance else later.balance ?: balance
 
     private fun sumNullable(a: Long?, b: Long?): Long? =
         if (a == null && b == null) null else (a ?: 0L) + (b ?: 0L)

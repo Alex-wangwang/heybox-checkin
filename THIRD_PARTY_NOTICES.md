@@ -1,7 +1,7 @@
 # 第三方开源许可
 
 盒签在实现各平台的每日签到、分享任务、请求签名与设备指纹时，参考并移植了下面这些项目。
-它们均以 MIT License 发布；按 MIT 的要求，分发本应用时需要保留下面的版权与许可声明。
+下列移植项目以 MIT License 发布；按 MIT 的要求，分发本应用时需要保留相应的版权与许可声明。文末另行记录协议流程参考来源及其声明。
 
 ---
 
@@ -440,6 +440,34 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+---
+
+## 协议流程参考
+
+### qd-today/templates
+
+- 仓库：[qd-today/templates](https://github.com/qd-today/templates)。
+- 参考文件：[MT管理器论坛.har](https://github.com/qd-today/templates/blob/9f92d16882ba5f8c9d097ab7983edfbc3df71a6f/MT%E7%AE%A1%E7%90%86%E5%99%A8%E8%AE%BA%E5%9D%9B.har)，核对快照 `9f92d16882ba5f8c9d097ab7983edfbc3df71a6f`。
+- 同一快照：[javbus.har](https://github.com/qd-today/templates/blob/9f92d16882ba5f8c9d097ab7983edfbc3df71a6f/javbus.har)，参考老司机论坛的个人积分页路径与金钱、里程余额字段。访问结果与奖励独立判定，未打包原模板。
+- 知道漫画：同一快照未找到本站名称或域名的适用模板；其他站点的同名 `dc_signin` 插件模板仅用于核对流程思路，具体表单与结果证据以本站可见页面为准，未复制或打包原模板。
+- 参考范围：MT论坛的签到页、`formhash` 参数、签到请求与签到天数字段。`MtForumClient` 的 Kotlin 解析、账号校验、状态判定与离线测试在本项目内实现；应用未打包原 HAR，测试夹具为自行编写的模拟内容。
+- 来源声明：该快照的 [README](https://github.com/qd-today/templates/blob/9f92d16882ba5f8c9d097ab7983edfbc3df71a6f/README.md) 说明内容用于学习参考并禁止商业用途；本次核对未找到标准许可证文本。因此单独记录此来源，不将其标为 MIT 授权的移植项目。
+
+### 4k2社区
+
+- 参考来源：[4k2社区](https://4k2.me/) 的「我的积分」「系统奖励」及「积分规则」。
+- 参考范围：仅核对每日登录规则、页面栏目和日期格式。未打包站点页面或第三方签到模板，测试页面为自行编写的模拟内容。
+
+### 知道漫画
+
+- 参考来源：[知道漫画](https://www.1wwh.net/) 的「每日签到」表单、「我的签到」及签到规则。
+- 参考范围：仅核对「签到 → 选择心情 → 确定」的提交流程、本站表单参数、心情默认文字、个人签到记录的奖励与日期。Kotlin 解析和结果判定在本项目实现，未移植或打包站点页面、脚本或第三方模板；离线测试使用自行编写的合成内容。
+
+### DiscuzX
+
+- 参考来源：[codersclub/DiscuzX](https://github.com/codersclub/DiscuzX/tree/c555a4faaa316705ed0f5e4b140e10a34b647a25/upload)。
+- 参考范围：仅核对个人积分页结构、积分项目名称和登录奖励提示字段（spacecp_credit_base.htm、header_common.htm、cache_setting.php、class_credit.php）。未移植或打包 PHP、JavaScript 或模板源码，不列为 MIT 移植项目。
 
 ---
 

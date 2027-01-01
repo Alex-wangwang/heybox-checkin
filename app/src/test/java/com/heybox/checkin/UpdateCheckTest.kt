@@ -3,6 +3,7 @@ package com.heybox.checkin
 import com.heybox.checkin.data.NoteItem
 import com.heybox.checkin.data.UpdateCheck
 import com.heybox.checkin.data.UpdateInfo
+import com.heybox.checkin.data.UpdateSources
 import com.heybox.checkin.data.decodeUpdateInfo
 import com.heybox.checkin.data.encode
 import org.junit.Assert.assertEquals
@@ -11,6 +12,22 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class UpdateCheckTest {
+
+    @Test
+    fun `更新检查和备用线路只读取自用 fork`() {
+        val page = "https://github.com/Alex-wangwang/heybox-checkin/releases/latest"
+        val api = "https://api.github.com/repos/Alex-wangwang/heybox-checkin/releases/latest"
+        assertEquals(page, UpdateCheck.RELEASES_URL)
+        assertEquals(
+            listOf(api, "https://gh-proxy.com/$api", "https://ghproxy.net/$api"),
+            UpdateCheck.SOURCES.map { it.url },
+        )
+        assertTrue(UpdateCheck.SOURCES.all { it.page == page })
+        assertEquals(
+            "https://cdn.jsdelivr.net/gh/Alex-wangwang/heybox-checkin@personal/docs/mirrors.json",
+            UpdateSources.REMOTE_LIST,
+        )
+    }
 
     @Test
     fun `patch 升级算新版本`() {
@@ -44,6 +61,22 @@ class UpdateCheckTest {
     fun `预发布后缀不当作新版本`() {
         assertFalse(UpdateCheck.isNewer("v1.4.1-beta", "v1.4.1"))
         assertTrue(UpdateCheck.isNewer("v1.4.2-beta", "v1.4.1"))
+    }
+
+    @Test
+    fun `自用版同基线按修订号比较`() {
+        assertTrue(UpdateCheck.isNewer("v2.13.0-qm.2", "2.13.0-qm.1"))
+        assertTrue(UpdateCheck.isNewer("v2.13.0-qm.10", "2.13.0-qm.9"))
+        assertFalse(UpdateCheck.isNewer("v2.13.0-qm.1", "2.13.0-qm.2"))
+        assertFalse(UpdateCheck.isNewer("v2.13.0-qm.1", "2.13.0-qm.1"))
+    }
+
+    @Test
+    fun `自用修订号不越过基础版本且保留缺省段语义`() {
+        assertTrue(UpdateCheck.isNewer("v2.14.0-qm.1", "2.13.0-qm.99"))
+        assertFalse(UpdateCheck.isNewer("v2.13.0-qm.99", "2.14.0-qm.1"))
+        assertTrue(UpdateCheck.isNewer("v2.13-qm.2", "2.13.0-qm.1"))
+        assertFalse(UpdateCheck.isNewer("v2.13.0-beta.2", "2.13.0"))
     }
 
     @Test
@@ -223,12 +256,13 @@ class UpdateCheckTest {
     }
 
     @Test
-    fun `Gitee 响应没有 html_url 时回落到 Gitee 发布页`() {
+    fun `通用解析保留调用方指定的发布页兜底`() {
+        val page = "https://example.com/releases/latest"
         val info = UpdateCheck.parse(
             """{"tag_name":"v1.15.5","assets":[{"name":"app-release.apk","browser_download_url":"https://gitee.com/hututu00/heybox-checkin/releases/download/v1.15.5/app-release.apk"}]}""",
-            UpdateCheck.GITEE_RELEASES_URL,
+            page,
         )
-        assertEquals(UpdateCheck.GITEE_RELEASES_URL, info.url)
+        assertEquals(page, info.url)
         assertTrue(info.apkUrl!!.contains("gitee.com"))
     }
 
@@ -241,11 +275,11 @@ class UpdateCheckTest {
     }
 
     @Test
-    fun `同版本优先用排在前面的 Gitee 直链`() {
-        val gitee = UpdateInfo(tag = "v1.15.5", url = "https://gitee.com/x", apkUrl = "https://gitee.com/a.apk")
+    fun `同版本优先用排在前面的直连来源`() {
+        val mirror = UpdateInfo(tag = "v1.15.5", url = "https://mirror.example/x", apkUrl = "https://mirror.example/a.apk")
         val github = UpdateInfo(tag = "v1.15.5", url = "https://github.com/x", apkUrl = "https://github.com/a.apk")
-        assertEquals(gitee, UpdateCheck.pickNewest(listOf(0 to gitee, 1 to github)))
-        assertEquals(gitee, UpdateCheck.pickNewest(listOf(1 to github, 0 to gitee)))
+        assertEquals(github, UpdateCheck.pickNewest(listOf(0 to github, 1 to mirror)))
+        assertEquals(github, UpdateCheck.pickNewest(listOf(1 to mirror, 0 to github)))
     }
 
     @Test

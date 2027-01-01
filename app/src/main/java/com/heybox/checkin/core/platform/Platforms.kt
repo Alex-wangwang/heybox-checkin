@@ -10,9 +10,12 @@ import com.heybox.checkin.core.platform.bilibili.BilibiliClient
 import com.heybox.checkin.core.platform.bilibili.BilibiliDeviceInfo
 import com.heybox.checkin.core.platform.baidupan.BaiduPanClient
 import com.heybox.checkin.core.platform.cloud189.Cloud189Client
+import com.heybox.checkin.core.platform.fourk2.FourK2Client
+import com.heybox.checkin.core.platform.javbus.JavBusClient
 import com.heybox.checkin.core.platform.kuro.KuroClient
 import com.heybox.checkin.core.platform.mihoyo.MihoyoClient
 import com.heybox.checkin.core.platform.mihoyo.MihoyoDevice
+import com.heybox.checkin.core.platform.mt.MtForumClient
 import com.heybox.checkin.core.platform.netease.NeteaseClient
 import com.heybox.checkin.core.platform.oppo.OppoClient
 import com.heybox.checkin.core.platform.qidian.QidianClient
@@ -26,6 +29,7 @@ import com.heybox.checkin.core.platform.vivo.VivoClient
 import com.heybox.checkin.core.platform.weibo.WeiboClient
 import com.heybox.checkin.core.platform.workbuddy.WorkBuddyClient
 import com.heybox.checkin.core.platform.zaimanhua.ZaimanhuaClient
+import com.heybox.checkin.core.platform.zhidao.ZhidaoClient
 import com.heybox.checkin.data.AppLog
 import com.heybox.checkin.data.FailureKind
 import com.heybox.checkin.data.Platform
@@ -51,6 +55,8 @@ internal object Platforms {
         transport: Transport = transport(context),
         /** B 站分享被风控拦过：自动执行先跳过，不再打分享接口。 */
         skipShare: Boolean = false,
+        expectedAccountId: String? = null,
+        runDay: Long = System.currentTimeMillis(),
     ): PlatformRunResult {
         val http = PlatformHttp(transport, userAgent = webViewUserAgent(context))
         // 只记 Cookie 的名字，不记值：排查「凭据缺了哪个」够用，也不会把会话写进日志。
@@ -99,6 +105,18 @@ internal object Platforms {
                 Platform.QIDIAN -> QidianClient(http).runDaily(cookies, options, onStage)
                 Platform.WORKBUDDY -> WorkBuddyClient(http).runDaily(cookies, options, onStage)
                 Platform.OPPO -> OppoClient(http).runDaily(cookies, options, onStage)
+                Platform.FOURK2 -> FourK2Client(http) { stage ->
+                    AppLog.info(context, "platform", "4K2 $stage")
+                }.runDaily(cookies, expectedAccountId, runDay, onStage)
+                Platform.ZHIDAO -> ZhidaoClient(http) { stage ->
+                    AppLog.info(context, "platform", "ZHIDAO $stage")
+                }.runDaily(cookies, expectedAccountId, runDay, onStage)
+                Platform.JAVBUS -> JavBusClient(http) { stage ->
+                    AppLog.info(context, "platform", "JAVBUS $stage")
+                }.runDaily(cookies, expectedAccountId, onStage)
+                Platform.MT -> MtForumClient(http) { stage ->
+                    AppLog.info(context, "platform", "MT " + stage)
+                }.runDaily(cookies, expectedAccountId, onStage)
                 Platform.HEYBOX -> PlatformRunResult.failure(
                     "小黑盒不走平台通道",
                     FailureKind.OTHER,
@@ -203,6 +221,10 @@ internal object Platforms {
                 Platform.QIDIAN -> QidianClient(http).probeSession(cookies)
                 Platform.WORKBUDDY -> WorkBuddyClient(http).probeSession(cookies)
                 Platform.OPPO -> OppoClient(http).probeSession(cookies)
+                Platform.MT -> MtForumClient(http).probeSession(cookies)
+                Platform.ZHIDAO -> ZhidaoClient(http).probeSession(cookies)
+                // 登录访问本身就可能触发奖励，自检不能提前执行日常。
+                Platform.JAVBUS, Platform.FOURK2 -> SessionProbeResult.Unsupported
                 // 小黑盒不走平台通道，凭据在 SessionStore 里，由 SessionHealth 单独探测
                 Platform.HEYBOX -> SessionProbeResult.Unsupported
             }

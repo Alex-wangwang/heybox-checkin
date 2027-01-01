@@ -6,11 +6,14 @@ import android.webkit.WebStorage
 import com.heybox.checkin.core.platform.bilibili.BilibiliClient
 import com.heybox.checkin.core.platform.baidupan.BaiduPanClient
 import com.heybox.checkin.core.platform.cloud189.Cloud189Client
+import com.heybox.checkin.core.platform.fourk2.FourK2Client
+import com.heybox.checkin.core.platform.javbus.JavBusClient
 import com.heybox.checkin.core.platform.kuro.KuroClient
 import com.heybox.checkin.core.platform.kuro.KuroLoginResult
 import com.heybox.checkin.core.platform.kuro.KuroSmsResult
 import com.heybox.checkin.core.platform.mihoyo.MihoyoClient
 import com.heybox.checkin.core.platform.mihoyo.MihoyoDevice
+import com.heybox.checkin.core.platform.mt.MtForumClient
 import com.heybox.checkin.core.platform.netease.NeteaseClient
 import com.heybox.checkin.core.platform.oppo.OppoClient
 import com.heybox.checkin.core.platform.qidian.QidianClient
@@ -23,6 +26,7 @@ import com.heybox.checkin.core.platform.vivo.VivoClient
 import com.heybox.checkin.core.platform.weibo.WeiboClient
 import com.heybox.checkin.core.platform.workbuddy.WorkBuddyClient
 import com.heybox.checkin.core.platform.zaimanhua.ZaimanhuaClient
+import com.heybox.checkin.core.platform.zhidao.ZhidaoClient
 import com.heybox.checkin.data.Platform
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -166,6 +170,10 @@ internal class PlatformAuthenticator(private val context: Context) {
         Platform.OPPO ->
             "https://id.oppo.com/v3/auth/login?callback=" +
                 "https%3A%2F%2Fhd.opposhop.cn%2Fbp%2Fb371ce270f7509f0"
+        Platform.MT -> MtForumClient.LOGIN_URL
+        Platform.JAVBUS -> JavBusClient.LOGIN_URL
+        Platform.FOURK2 -> FourK2Client.LOGIN_URL
+        Platform.ZHIDAO -> ZhidaoClient.LOGIN_URL
     }
 
     /** 网页登录会把凭据写在主域或登录域上，两处都要查。 */
@@ -213,6 +221,10 @@ internal class PlatformAuthenticator(private val context: Context) {
             "https://id.oppo.com/",
             "https://msec.opposhop.cn/",
         )
+        Platform.MT -> listOf(MtForumClient.WEB)
+        Platform.JAVBUS -> listOf(JavBusClient.WEB)
+        Platform.FOURK2 -> listOf(FourK2Client.WEB)
+        Platform.ZHIDAO -> listOf(ZhidaoClient.WEB)
     }
 
     /**
@@ -286,6 +298,10 @@ internal class PlatformAuthenticator(private val context: Context) {
             }
             // WorkBuddy 的凭据来自插件授权轮询，不在浏览器 Cookie 里
             Platform.WORKBUDDY -> null
+            // 只用于检测登录 Cookie 是否变化，稳定 UID 必须由 resolve() 读取官方页面。
+            Platform.MT, Platform.JAVBUS, Platform.FOURK2, Platform.ZHIDAO -> main.entries.firstOrNull {
+                it.key.endsWith("_auth") && it.value.isNotBlank()
+            }?.value?.let { hashAccount(it) }
         } ?: return null
 
         val cookies = linkedMapOf<String, String>()
@@ -317,10 +333,12 @@ internal class PlatformAuthenticator(private val context: Context) {
      * 不清的话，一进页面就直接读到上一次的 Cookie，会被当成已经登录，
      * 重登也就成了空转。
      */
-    fun clearWebCookies() {
+    fun clearWebCookies(onCleared: (() -> Unit)? = null) {
         val manager = CookieManager.getInstance()
-        manager.removeAllCookies(null)
-        manager.flush()
+        manager.removeAllCookies {
+            manager.flush()
+            onCleared?.invoke()
+        }
         // Skland / Kuro 的登录凭据在 localStorage，单清 Cookie 会让旧账号“自动登录”回来
         WebStorage.getInstance().deleteAllData()
     }
@@ -448,6 +466,20 @@ internal class PlatformAuthenticator(private val context: Context) {
                         displayName = it.name,
                     )
                 }
+                Platform.FOURK2 -> FourK2Client(http) { stage ->
+                    com.heybox.checkin.data.AppLog.info(context, "login", "4K2 $stage")
+                }.authenticate(cookies)
+                Platform.ZHIDAO -> ZhidaoClient(http) { stage ->
+                    com.heybox.checkin.data.AppLog.info(context, "login", "ZHIDAO $stage")
+                }.authenticate(cookies)
+                Platform.JAVBUS -> JavBusClient(http) { stage ->
+                    com.heybox.checkin.data.AppLog.info(context, "login", "JAVBUS $stage")
+                }.authenticate(cookies)
+                Platform.MT -> MtForumClient(http) { stage ->
+                    com.heybox.checkin.data.AppLog.info(context, "login", "MT $stage")
+                }.profile(cookies)?.let {
+                    PlatformAuth(cookies = it.cookies, accountId = it.uid, displayName = it.name)
+                }
             }
         }
 
@@ -475,6 +507,9 @@ internal class PlatformAuthenticator(private val context: Context) {
                     Platform.BAIDUPAN -> BaiduPanClient(http).profile(cookies)?.name
                     Platform.WORKBUDDY -> WorkBuddyClient(http).profile(cookies)?.name
                     Platform.OPPO -> OppoClient(http).profile(cookies)?.name
+                    Platform.MT -> MtForumClient(http).profile(cookies)?.name
+                    Platform.ZHIDAO -> ZhidaoClient(http).authenticate(cookies).displayName
+                    Platform.JAVBUS, Platform.FOURK2 -> null // 单独读页也可能触发每日奖励。
                 }
             }.getOrNull()
         }

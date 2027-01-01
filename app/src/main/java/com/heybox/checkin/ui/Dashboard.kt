@@ -21,11 +21,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -86,12 +84,11 @@ import com.heybox.checkin.ui.theme.NumberSmall
 import com.heybox.checkin.ui.theme.NumberStyle
 import com.heybox.checkin.ui.theme.NumberTiny
 import com.heybox.checkin.ui.theme.glass
-import kotlin.math.roundToInt
 
 /**
  * 统一签到看板里的一个账号卡。
  *
- * 小黑盒和 B 站、贴吧用同一张卡：平台图标 + 名字 + 一行状态 + 右侧结果。
+ * 所有平台和状态共用待签到卡的尺寸：平台图标 + 名字 + 一行状态 + 右侧结果。
  * 状态用图标和颜色表达，不写「已完成 / 待执行」这类句子——
  * 对勾、时钟、警示三个图形已经说清了，重复一遍只会挤掉信息。
  *
@@ -110,13 +107,16 @@ internal fun AccountCard(
     dragRing: Boolean = false,
     /** 进场编排里的次序：越靠后越晚落下。 */
     enterIndex: Int = 0,
-    /** 刚签完的那一刻：外层靠它把卡片留住 1 秒多，收窄动画播完再收进摘要。 */
+    /** 刚签完的那一刻：外层靠它把卡片留住 1 秒多，完成动画播完再收进摘要。 */
     onJustDone: () -> Unit = {},
 ) {
     val running = state.kind == AccountState.RUNNING
     val done = state.kind == AccountState.DONE
+    val failed = state.kind == AccountState.FAILED
+    val showResult = done || failed
     val accent = Ink.accent
     val success = Ink.success
+    val statusColor = if (failed) Ink.error else success
     val canvasTone = Ink.canvas
     val scale = rememberMotionScale()
     val haptic = LocalHapticFeedback.current
@@ -162,7 +162,7 @@ internal fun AccountCard(
             return@LaunchedEffect
         }
         justDone = true
-        // 外层要靠这个把卡片留在原位一会儿，收窄动画播完再挪走
+        // 先在原位展示完成动画，再归入「今天已完成」。
         currentOnJustDone()
         // 手比眼睛快：震动先到
         launch {
@@ -179,27 +179,24 @@ internal fun AccountCard(
         timeline.animateTo(1f, tween(Motion.scaledMs(CompleteMs, scale), easing = LinearEasing))
     }
 
-    // 完成后收矮：已完成的账号不该和待执行的占一样大的地方。
-    // 收矮比顶起晚 160ms，让「顶起 → 落下」先走完。
-    // 一条进度映射所有尺寸（高度、内边距、字号、图标），落地压一下自然由 Control 的回弹给出。
-    val collapse = remember { Animatable(if (done) 1f else 0f) }
-    LaunchedEffect(done) {
+    // 结果动画只影响绘制，卡片归组前后都不改变布局尺寸。
+    val resultProgress = remember { Animatable(if (showResult) 1f else 0f) }
+    LaunchedEffect(showResult, done) {
         if (done && scale > 0f) delay(Motion.scaledMs(160, scale).toLong())
-        collapse.animateTo(if (done) 1f else 0f, MotionToken.Control.spec(scale))
+        resultProgress.animateTo(if (showResult) 1f else 0f, MotionToken.Control.spec(scale))
     }
-    val c = collapse.value
-    val minHeight = (76f + (48f - 76f) * c).dp
-    val verticalPad = (13f + (7f - 13f) * c).dp
-    val subGap = (4f + (1f - 4f) * c).dp
-    val nameSize = 15f + (13.5f - 15f) * c
-    val subSize = 13f + (11f - 13f) * c
-    val iconSize = 38f + (26f - 38f) * c
-    // 归档竖线：比收矮再晚一点长出来
-    val barGrow = ((c - 0.2f) / 0.8f).coerceIn(0f, 1f)
+
+    // 大字号统一按两行文字和上下各 13dp 留白计算，缺少副标题的卡片也保持等高。
+    val titleStyle = MaterialTheme.typography.titleMedium
+    val subtitleLineHeight = 19.5.sp
+    val subGap = 4.dp
+    val cardHeight = with(LocalDensity.current) {
+        maxOf(76.dp, 13.dp * 2 + titleStyle.lineHeight.toDp() + subGap + subtitleLineHeight.toDp())
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = minHeight)
+            .height(cardHeight)
             .pressScale(pressSource, pressedScale = 0.97f)
             .graphicsLayer {
                 // 进场：从下方落位、轻微缩放回弹
@@ -233,16 +230,16 @@ internal fun AccountCard(
                 },
             )
             .drawBehind {
-                // 归档竖线：左侧一条 success 色的短线，从顶端长下来
-                val grow = barGrow
+                // 结果竖线：完成用绿色，失败用红色，不能把失败显示成已完成。
+                val grow = ((resultProgress.value - 0.2f) / 0.8f).coerceIn(0f, 1f)
                 if (grow > 0f) {
-                    // 收起后整张卡退后一点：完成的不该和待执行的抢注意力
-                    drawRect(canvasTone.copy(alpha = 0.42f * grow))
-                    // 竖线按高度取比例：卡片收矮的过程中不会顶到圆角的弧上
+                    // 仅已完成的卡片退后，失败原因仍保持清晰。
+                    if (done) drawRect(canvasTone.copy(alpha = 0.42f * grow))
+                    // 竖线两端给卡片圆角留出空间。
                     val barW = 2.5.dp.toPx()
                     val insetY = size.height * 0.22f
                     drawRoundRect(
-                        color = success.copy(alpha = 0.85f),
+                        color = statusColor.copy(alpha = 0.85f),
                         topLeft = Offset(5.dp.toPx(), insetY),
                         size = Size(barW, size.height * 0.56f * grow),
                         cornerRadius = CornerRadius(barW / 2),
@@ -301,7 +298,7 @@ internal fun AccountCard(
                         }
                     }
                 }
-                // 完成时光点从对勾那儿散开。等卡片顶到最高才开始，收矮前散完。
+                // 卡片顶到最高时，光点从对勾处散开。
                 val sp = sparkProgressAt(timeline.value)
                 if (sp > 0f && sp < 1f) {
                     val cx = size.width - 40.dp.toPx()
@@ -321,19 +318,17 @@ internal fun AccountCard(
                 stateDescription = state.kind.semanticsLabel()
             }
             .testTag("account_card_${entry.ref.id}")
-            .padding(horizontal = 15.dp, vertical = verticalPad),
+            .padding(horizontal = 15.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        PlatformIcon(platform = entry.platform, iconSize = iconSize.roundToInt())
+        PlatformIcon(platform = entry.platform)
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     entry.label,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = titleStyle,
                     color = Ink.ink,
-                    fontSize = nameSize.sp,
-                    lineHeight = (nameSize * 1.4f).sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
@@ -343,7 +338,9 @@ internal fun AccountCard(
                     entry.platform.label,
                     style = NumberTiny,
                     color = Ink.muted,
-                    fontSize = (subSize * 0.85f).sp,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             if (state.subtitle.isNotBlank()) {
@@ -351,9 +348,9 @@ internal fun AccountCard(
                 Text(
                     state.subtitle,
                     style = NumberSmall,
-                    color = Ink.muted,
-                    fontSize = subSize.sp,
-                    lineHeight = (subSize * 1.5f).sp,
+                    color = if (failed) Ink.error else Ink.muted,
+                    fontSize = 13.sp,
+                    lineHeight = subtitleLineHeight,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -812,6 +809,66 @@ internal fun PlatformIcon(
                         StrokeCap.Round,
                     )
                 }
+                // MT论坛：字母 MT，保持小尺寸下可辨认。
+                Platform.MT -> {
+                    val letters = Path().apply {
+                        moveTo(w * 0.08f, w * 0.78f)
+                        lineTo(w * 0.08f, w * 0.22f)
+                        lineTo(w * 0.28f, w * 0.52f)
+                        lineTo(w * 0.48f, w * 0.22f)
+                        lineTo(w * 0.48f, w * 0.78f)
+                        moveTo(w * 0.60f, w * 0.22f)
+                        lineTo(w * 0.96f, w * 0.22f)
+                        moveTo(w * 0.78f, w * 0.22f)
+                        lineTo(w * 0.78f, w * 0.78f)
+                    }
+                    drawPath(letters, tint, style = stroke)
+                }
+                // 知道漫画：翻开的书页。
+                Platform.ZHIDAO -> {
+                    val book = Path().apply {
+                        moveTo(w * 0.50f, w * 0.24f)
+                        quadraticBezierTo(w * 0.30f, w * 0.08f, w * 0.10f, w * 0.18f)
+                        lineTo(w * 0.10f, w * 0.78f)
+                        quadraticBezierTo(w * 0.30f, w * 0.68f, w * 0.50f, w * 0.84f)
+                        quadraticBezierTo(w * 0.70f, w * 0.68f, w * 0.90f, w * 0.78f)
+                        lineTo(w * 0.90f, w * 0.18f)
+                        quadraticBezierTo(w * 0.70f, w * 0.08f, w * 0.50f, w * 0.24f)
+                        lineTo(w * 0.50f, w * 0.84f)
+                    }
+                    drawPath(book, tint, style = stroke)
+                }
+                // 4k2 社区：在小图标内保留清晰的 4K 字样。
+                Platform.FOURK2 -> {
+                    val letters = Path().apply {
+                        moveTo(w * 0.32f, w * 0.21f)
+                        lineTo(w * 0.06f, w * 0.61f)
+                        lineTo(w * 0.45f, w * 0.61f)
+                        moveTo(w * 0.35f, w * 0.21f)
+                        lineTo(w * 0.35f, w * 0.80f)
+                        moveTo(w * 0.59f, w * 0.21f)
+                        lineTo(w * 0.59f, w * 0.80f)
+                        moveTo(w * 0.93f, w * 0.21f)
+                        lineTo(w * 0.59f, w * 0.52f)
+                        lineTo(w * 0.94f, w * 0.80f)
+                    }
+                    drawPath(letters, tint, style = stroke)
+                }
+                // 老司机论坛：车头与里程主题呼应。
+                Platform.JAVBUS -> {
+                    drawRoundRect(
+                        color = tint,
+                        topLeft = Offset(w * 0.16f, w * 0.08f),
+                        size = Size(w * 0.68f, w * 0.74f),
+                        cornerRadius = CornerRadius(w * 0.15f),
+                        style = stroke,
+                    )
+                    drawLine(tint, Offset(w * 0.16f, w * 0.51f), Offset(w * 0.84f, w * 0.51f), stroke.width)
+                    for (x in listOf(0.32f, 0.68f)) {
+                        drawCircle(tint, w * 0.055f, Offset(w * x, w * 0.66f))
+                        drawLine(tint, Offset(w * x, w * 0.83f), Offset(w * x, w * 0.93f), stroke.width, StrokeCap.Round)
+                    }
+                }
                 // OPPO商城：购物袋（袋身 + 提手）
                 Platform.OPPO -> {
                     drawRoundRect(
@@ -867,6 +924,10 @@ internal fun Platform.tint(): Color = when (this) {
     Platform.BAIDUPAN -> Color(0xFF4A8CF0)
     Platform.WORKBUDDY -> Color(0xFF2FA8A0)
     Platform.OPPO -> Color(0xFF2E9E5B)
+    Platform.MT -> Color(0xFF3D8B85)
+    Platform.JAVBUS -> Color(0xFF3975C5)
+    Platform.FOURK2 -> Color(0xFF8055BA)
+    Platform.ZHIDAO -> Color(0xFFC3884B)
 }
 
 /**
